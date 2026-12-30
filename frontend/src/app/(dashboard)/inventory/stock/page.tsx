@@ -34,7 +34,7 @@ import {
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listStock, type StockLevel } from "@/lib/api/stock";
 import { formatQuantity } from "@/lib/format";

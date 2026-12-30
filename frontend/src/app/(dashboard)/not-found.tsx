@@ -18,7 +18,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, FileQuestion } from "lucide-react";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 
 export default function NotFoundPage() {
   const { t } = useMessages();

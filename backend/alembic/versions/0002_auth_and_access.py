@@ -4,7 +4,7 @@ Revision ID: 0002_auth_and_access
 Revises: 0001_initial_schema
 Create Date: 2026-12-06
 
-Phase 2 of the schema (database-planning §8). Twelve tables:
+Phase 2 of the schema (database-planning §8). Eleven tables:
 
 - `staff_members` — the staff accounts.
 - `roles`, `permissions` — the role and permission definitions.
@@ -13,11 +13,10 @@ Phase 2 of the schema (database-planning §8). Twelve tables:
 - `login_attempts` — every login attempt, successful or not.
 - `staff_2fa` — TOTP enrolment.
 - `staff_password_resets` — single-use reset tokens.
-- `devices` — the registered terminals.
 - `audit_logs`, `security_events` — the append-only trails.
 
 `audit_logs` was deliberately deferred from `0001_initial_schema` because it
-foreign-keys `staff_members` and `devices`; those tables are created here.
+foreign-keys `staff_members`; that table is created here.
 
 **Seeded:** the 61-permission catalogue, the 5 system roles, and the
 role→permission grants. No staff account is seeded — the owner is created
@@ -50,7 +49,6 @@ def upgrade() -> None:
     _create_permissions()
     _create_staff_roles()
     _create_role_permissions()
-    _create_devices()
     _create_staff_sessions()
     _create_login_attempts()
     _create_staff_2fa()
@@ -300,81 +298,6 @@ def _create_role_permissions() -> None:
     )
 
 
-def _create_devices() -> None:
-    """Create `devices`."""
-    op.create_table(
-        "devices",
-        sa.Column(
-            "id", sa.UUID(), server_default=sa.text("gen_random_uuid()"), nullable=False
-        ),
-        sa.Column("device_name", sa.String(length=120), nullable=False),
-        sa.Column(
-            "device_type", sa.String(length=30), server_default="pos", nullable=False
-        ),
-        sa.Column("device_key_hash", sa.String(length=255), nullable=False),
-        sa.Column("serial_number", sa.String(length=80), nullable=True),
-        sa.Column("registered_by", sa.UUID(), nullable=False),
-        sa.Column("approved_by", sa.UUID(), nullable=True),
-        sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "status",
-            sa.String(length=20),
-            server_default="pending",
-            nullable=False,
-        ),
-        sa.Column(
-            "is_offline_enabled", sa.Boolean(), server_default="false", nullable=False
-        ),
-        sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("last_sync_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("revocation_reason", sa.Text(), nullable=True),
-        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("revoked_by", sa.UUID(), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.Column(
-            "updated_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.CheckConstraint(
-            "device_type IN ('pos','tablet','printer','other')",
-            name=op.f("ck_devices_device_type"),
-        ),
-        sa.CheckConstraint(
-            "status IN ('pending','active','revoked')",
-            name=op.f("ck_devices_status"),
-        ),
-        sa.ForeignKeyConstraint(
-            ["approved_by"],
-            ["staff_members.id"],
-            name=op.f("fk_devices_approved_by_staff_members"),
-            ondelete="SET NULL",
-        ),
-        sa.ForeignKeyConstraint(
-            ["registered_by"],
-            ["staff_members.id"],
-            name=op.f("fk_devices_registered_by_staff_members"),
-            ondelete="RESTRICT",
-        ),
-        sa.ForeignKeyConstraint(
-            ["revoked_by"],
-            ["staff_members.id"],
-            name=op.f("fk_devices_revoked_by_staff_members"),
-            ondelete="SET NULL",
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_devices")),
-        sa.UniqueConstraint("device_key_hash", name=op.f("uq_devices_device_key_hash")),
-    )
-    op.create_index("ix_devices_status", "devices", ["status"])
-    op.create_index("ix_devices_registered_by", "devices", ["registered_by"])
-
-
 def _create_staff_sessions() -> None:
     """Create `staff_sessions`."""
     op.create_table(
@@ -390,7 +313,6 @@ def _create_staff_sessions() -> None:
         sa.Column("rotated_from_id", sa.UUID(), nullable=True),
         sa.Column("ip_address", INET(), nullable=True),
         sa.Column("user_agent", sa.Text(), nullable=True),
-        sa.Column("device_id", sa.UUID(), nullable=True),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revoked_reason", sa.String(length=80), nullable=True),
         sa.Column(
@@ -402,12 +324,6 @@ def _create_staff_sessions() -> None:
         sa.CheckConstraint(
             "expires_at > issued_at",
             name=op.f("ck_staff_sessions_expires_at"),
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_staff_sessions_device_id_devices"),
-            ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
             ["rotated_from_id"],
@@ -444,18 +360,11 @@ def _create_login_attempts() -> None:
         sa.Column("outcome", sa.String(length=20), nullable=False),
         sa.Column("ip_address", INET(), nullable=True),
         sa.Column("user_agent", sa.Text(), nullable=True),
-        sa.Column("device_id", sa.UUID(), nullable=True),
         sa.Column("attempted_at", sa.DateTime(timezone=True), nullable=False),
         sa.CheckConstraint(
             "outcome IN ('success','invalid_credentials','locked',"
             "'unknown_user','two_factor_required','inactive')",
             name=op.f("ck_login_attempts_outcome"),
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_login_attempts_device_id_devices"),
-            ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
             ["staff_member_id"],
@@ -576,7 +485,6 @@ def _create_audit_logs() -> None:
         sa.Column("reason", sa.Text(), nullable=True),
         sa.Column("ip_address", INET(), nullable=True),
         sa.Column("user_agent", sa.Text(), nullable=True),
-        sa.Column("device_id", sa.UUID(), nullable=True),
         sa.Column("correlation_id", sa.String(length=64), nullable=True),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column(
@@ -589,12 +497,6 @@ def _create_audit_logs() -> None:
             ["actor_id"],
             ["staff_members.id"],
             name=op.f("fk_audit_logs_actor_id_staff_members"),
-            ondelete="SET NULL",
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_audit_logs_device_id_devices"),
             ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_audit_logs")),
@@ -634,7 +536,6 @@ def _create_security_events() -> None:
         sa.Column("identifier", sa.String(length=255), nullable=True),
         sa.Column("ip_address", INET(), nullable=True),
         sa.Column("user_agent", sa.Text(), nullable=True),
-        sa.Column("device_id", sa.UUID(), nullable=True),
         sa.Column(
             "metadata",
             JSONB(),
@@ -656,12 +557,6 @@ def _create_security_events() -> None:
             ["actor_id"],
             ["staff_members.id"],
             name=op.f("fk_security_events_actor_id_staff_members"),
-            ondelete="SET NULL",
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_security_events_device_id_devices"),
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
@@ -868,7 +763,6 @@ def downgrade() -> None:
     op.drop_table("staff_2fa")
     op.drop_table("login_attempts")
     op.drop_table("staff_sessions")
-    op.drop_table("devices")
     op.drop_table("role_permissions")
     op.drop_table("staff_roles")
     op.drop_table("permissions")

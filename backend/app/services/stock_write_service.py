@@ -164,7 +164,6 @@ async def apply_stock_writes(
     writes: list[StockWrite],
     *,
     actor_id: uuid.UUID | None = None,
-    device_id: uuid.UUID | None = None,
     occurred_at: datetime | None = None,
 ) -> list[StockWriteResult]:
     """Apply the writes and append their ledger rows, in one transaction.
@@ -279,7 +278,6 @@ async def apply_stock_writes(
             reference_number=write.reference_number,
             occurred_at=moment,
             actor_id=actor_id,
-            device_id=device_id,
             idempotency_key=write.idempotency_key,
             notes=write.notes,
         )

@@ -85,7 +85,6 @@ async def create_session(
     staff_member_id: uuid.UUID,
     ip_address: str | None = None,
     user_agent: str | None = None,
-    device_id: uuid.UUID | None = None,
     rotated_from_id: uuid.UUID | None = None,
 ) -> tuple[StaffSession, str]:
     """Create a session and return it with its raw token.
@@ -105,7 +104,6 @@ async def create_session(
         rotated_from_id=rotated_from_id,
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
     )
     session.add(row)
     await session.flush()

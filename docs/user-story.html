@@ -398,7 +398,7 @@
     <a class="nav-link" href="#cast">The cast</a>
     <a class="nav-link" href="#ep1">Epic 1 — Counter sale</a>
     <a class="nav-link" href="#ep2">Epic 2 — Prescription</a>
-    <a class="nav-link" href="#ep3">Epic 3 — Offline</a>
+    <a class="nav-link" href="#ep3">Epic 3 — Network outage</a>
     <a class="nav-link" href="#ep4">Epic 4 — Stock</a>
     <a class="nav-link" href="#ep5">Epic 5 — Purchasing</a>
 
@@ -430,21 +430,21 @@
     </p>
 
     <ul class="meta">
-      <li>58 pages mapped</li>
+      <li>59 pages wired to the API</li>
       <li>10 epics</li>
       <li>5 personas</li>
-      <li>6 source documents</li>
-      <li>5 project skills</li>
+      <li>3 project skills</li>
+      <li>Online-only architecture</li>
     </ul>
 
-    <div class="callout danger">
-      <strong>Read the current state first.</strong> The frontend is a
-      <strong>complete UI prototype</strong> — 58 pages with a real design
-      system, but every figure on them is hardcoded. The backend is a
-      <strong>skeleton</strong>: an empty <code>requirements.txt</code>, a
-      JWT-based config, no database, no auth, no tests. A screen existing is not
-      a feature existing. These stories describe the system as it must be, not
-      as it is.
+    <div class="callout">
+      <strong>Current state (31 December 2026).</strong> The frontend is wired
+      against the real API and the backend is built through Phase 9. The
+      application is <strong>online-only</strong>: the offline-first
+      architecture (service worker, IndexedDB, outbox, sync engine, device
+      trust and provisional receipts) has been removed and migration
+      <code>0020_remove_offline</code> drops the related tables, columns and
+      permissions. These stories describe the online system as it is built.
     </div>
 
     <!-- ---------- HOW TO READ ---------- -->
@@ -462,9 +462,8 @@
     <p>
       The <strong>flow steps</strong> are the spine of each scene. They are
       numbered because they are ordered: a step cannot be skipped, and a step
-      that depends on a server response is marked where it happens. Where a
-      step can only run without a network, it is drawn in amber — those are the
-      steps that carry the whole weight of the offline design.
+      that depends on a server response is marked where it happens. The
+      application is online-only; a network failure shows a retryable error.
     </p>
 
     <p>
@@ -479,9 +478,9 @@
     <div class="stats">
       <div class="stat"><b>10</b><span>Epics</span></div>
       <div class="stat"><b>5</b><span>Personas</span></div>
-      <div class="stat"><b>8</b><span>Required UI states</span></div>
+      <div class="stat"><b>4</b><span>Required UI states</span></div>
       <div class="stat"><b>16</b><span>Acceptance criteria in spec</span></div>
-      <div class="stat"><b>69</b><span>Tables planned</span></div>
+      <div class="stat"><b>68</b><span>Tables built</span></div>
     </div>
 
     <!-- ---------- CAST ---------- -->
@@ -889,14 +888,13 @@
         <li>Clinical notes are <b>filtered out of list responses</b> for callers who may not read them — a list endpoint filters by the caller's permissions rather than returning everything.</li>
         <li>The detail page does not render the "Clinical Notes" panel unconditionally, as it does today.</li>
         <li>Attachments live <b>outside the public web root</b>, are served through an authorising endpoint, and every access is logged.</li>
-        <li>Clinical notes are <b>never cached offline</b>.</li>
+        <li>Clinical notes are <b>never stored in the browser</b>.</li>
       </ul>
 
       <ul class="chips">
         <li class="chip bl">GET /prescriptions/{id}</li>
         <li class="chip dt">prescriptions.clinical_notes</li>
         <li class="chip dt">prescription_attachments</li>
-        <li class="chip dt">device_data_scopes.include_phi</li>
         <li class="chip tst">F-08, F-53</li>
         <li class="chip rsk">DEC-9, ACC-8</li>
       </ul>
@@ -932,160 +930,103 @@
     </ol>
 
     <!-- ---------- EPIC 3 ---------- -->
-    <h2 id="ep3">Epic 3 — The disconnected counter</h2>
+    <h2 id="ep3">Epic 3 — The network outage</h2>
 
     <div class="persona">
       <h4>Rezaul Karim <span class="role-tag">cashier</span></h4>
       <p>
-        The internet drops at 15:40. Not a rare event — the pharmacy's link is
-        the shop's link. There are three people waiting. The drawer has money
-        in it. The system must not stop, and must not lose a sale, and must
-        not oversell.
+        The internet drops at 15:40. The application is online-only, so the
+        till cannot record a sale until the connection returns. The shop
+        switches to paper, and the manager needs the system to resume without
+        double-entering anything or showing a sale as complete before the
+        server confirmed it.
       </p>
     </div>
 
-    <h3>US-3.1 — As a cashier, I want to keep selling when the network drops, so that a customer is not turned away because of infrastructure.</h3>
+    <h3>US-3.1 — As a cashier, I want a clear failure when the network drops, so that I know the sale was not recorded.</h3>
 
     <div class="story">
       <div class="as-a"><b>As a</b> cashier,</div>
-      <div class="i-want"><b>I want</b> the POS to keep working offline against a local snapshot of the catalogue,</div>
-      <div class="so-that"><b>so that</b> a network outage does not stop trade.</div>
+      <div class="i-want"><b>I want</b> every screen to show a retryable failure when the API cannot be reached,</div>
+      <div class="so-that"><b>so that</b> nobody mistakes an unconfirmed sale for a completed one.</div>
 
       <ul class="ac">
-        <li>Only a <b>registered, approved</b> device may operate offline. Device identity is a hashed credential, never a browser fingerprint.</li>
-        <li>The app shell opens with the network unavailable; the service worker caches it and the static assets.</li>
-        <li>The active locale lives in IndexedDB <code>app_meta</code>, so an offline device still renders in Bangla.</li>
-        <li>Offline stock is shown as a <b>snapshot</b> with its last-sync time visible — never as live truth.</li>
+        <li>The shared API client raises <code>network.unreachable</code> when the request never reaches the server.</li>
+        <li>A data-bearing screen shows its <b>failed</b> state with a retry action.</li>
+        <li>The screen never reports a sale complete before the server confirms it.</li>
       </ul>
 
       <ul class="chips">
-        <li class="chip bl">GET /devices</li>
-        <li class="chip dt">devices.status</li>
-        <li class="chip dt">device_key_hash</li>
-        <li class="chip tst">F-100, F-102</li>
+        <li class="chip fe">src/lib/api/client.ts</li>
+        <li class="chip fe">src/components/ui/resource-state.tsx</li>
+        <li class="chip tst">F-118, F-120</li>
       </ul>
     </div>
 
-    <h3>US-3.2 — As a cashier, I want the sale recorded durably before anything is sent, so that a crash mid-request cannot lose it.</h3>
+    <h3>US-3.2 — As a cashier, I want a retry to be safe, so that a timeout does not create two sales.</h3>
 
     <div class="story">
       <div class="as-a"><b>As a</b> cashier,</div>
-      <div class="i-want"><b>I want</b> the sale written to a local outbox with a client-generated UUID, an immutable payload and one idempotency key,</div>
-      <div class="so-that"><b>so that</b> the sale survives a crash and can never be submitted twice.</div>
+      <div class="i-want"><b>I want</b> a retry of the same checkout or payment to return the original result,</div>
+      <div class="so-that"><b>so that</b> a double-click or timeout cannot duplicate money or stock deductions.</div>
 
       <ul class="ac">
-        <li><code>operation_id</code> is a client UUID created <b>before the first network request</b>.</li>
-        <li>The record is written to IndexedDB <b>before any network attempt</b>.</li>
-        <li>The payload is <b>immutable</b> after creation — a correction is a new operation, never a mutation.</li>
-        <li><code>idempotency_key</code> is generated once and <b>reused on every retry</b>. A new key on retry means a duplicate sale.</li>
-        <li><code>payload_hash</code> lets the server detect an altered retry.</li>
-        <li>An operation is <b>never marked synced until the server confirms it</b>.</li>
+        <li><code>Idempotency-Key</code> is generated once per logical operation and reused on retry.</li>
+        <li>The server stores the key and repeats return the original resource with <code>200</code>.</li>
+        <li>A failed checkout rolls back completely — zero rows remain.</li>
       </ul>
 
       <ul class="chips">
-        <li class="chip fe">src/lib/offline/outbox.ts</li>
-        <li class="chip dt">pending_operations</li>
-        <li class="chip tst">F-103</li>
+        <li class="chip bl">POST /sales</li>
+        <li class="chip dt">sales.idempotency_key</li>
+        <li class="chip tst">F-23</li>
         <li class="chip rsk">Exactly-once</li>
       </ul>
     </div>
 
-    <h3>US-3.3 — As a cashier, I want a receipt that says it is provisional, so that nobody mistakes an unsynced sale for a final invoice.</h3>
+    <h3>US-3.3 — As a customer, I want a receipt only after the sale is real, so that I am not handed a provisional document.</h3>
 
     <div class="story">
-      <div class="as-a"><b>As a</b> cashier,</div>
-      <div class="i-want"><b>I want</b> a provisional receipt with a local reference, clearly marked as pending sync,</div>
-      <div class="so-that"><b>so that</b> the customer is given an honest document and the shop is not accused of issuing a fake invoice.</div>
+      <div class="as-a"><b>As a</b> customer,</div>
+      <div class="i-want"><b>I want</b> the receipt to carry the final server-minted invoice number,</div>
+      <div class="so-that"><b>so that</b> the paper I hold is a real invoice and can be reprinted later.</div>
 
       <ul class="ac">
-        <li>It never carries a server invoice number.</li>
-        <li>The UI never shows a plain "success" for a locally stored sale — it shows <b>"Pending sync — provisional receipt"</b>.</li>
-        <li>After sync the server assigns the final invoice number, the local record updates, and the receipt can be re-printed.</li>
-        <li>Both references are retained, so the trail from provisional to final is auditable.</li>
+        <li>The receipt is rendered from <code>GET /api/v1/sales/{id}/receipt</code>.</li>
+        <li>Every money figure is the server's string value, and the lines are the sale's snapshots.</li>
+        <li>There is no provisional receipt and no local reference in the current application.</li>
       </ul>
 
       <ul class="chips">
-        <li class="chip fe">local_sales</li>
-        <li class="chip dt">sales.local_sale_id</li>
-        <li class="chip dt">sales.sale_number</li>
-        <li class="chip tst">F-107</li>
-        <li class="chip off">Provisional receipt</li>
-      </ul>
-    </div>
-
-    <h3>US-3.4 — As a manager, I want offline sales reconciled and conflicts routed to me, so that overselling is caught by a person and not discovered in a report.</h3>
-
-    <div class="story">
-      <div class="as-a"><b>As a</b> manager,</div>
-      <div class="i-want"><b>I want</b> pending operations pushed in order, each processed in its own transaction, with conflicts surfaced for review,</div>
-      <div class="so-that"><b>so that</b> one bad operation does not block the batch and no conflict is silently resolved.</div>
-
-      <ul class="ac">
-        <li>Each operation is processed in <b>its own transaction</b> — one failure does not block the batch.</li>
-        <li>A duplicate returns the <b>previous result</b> instead of reprocessing.</li>
-        <li>An operation whose <code>payload_hash</code> differs is a <b>conflict</b>.</li>
-        <li>A <b>revoked device is denied sync immediately</b>, is audited, and is instructed to purge its local cache.</li>
-        <li>Pull is <b>scoped by the caller's permissions</b> — a cashier's device never pulls clinical notes it may not read.</li>
-        <li>Retries use exponential backoff with jitter and a bounded attempt count. A permanently failed operation stays <b>visible to staff</b>.</li>
-      </ul>
-
-      <ul class="chips">
-        <li class="chip bl">POST /sync/push</li>
-        <li class="chip bl">GET /sync/pull?cursor=</li>
-        <li class="chip dt">sync_operations · sync_cursors</li>
-        <li class="chip dt">device_data_scopes</li>
-        <li class="chip tst">F-104, F-105, F-106</li>
-        <li class="chip rsk">ACC-4, ACC-5, DEC-1</li>
+        <li class="chip bl">GET /sales/{id}/receipt</li>
+        <li class="chip fe">src/components/receipt/receipt-document.tsx</li>
+        <li class="chip tst">F-25, F-125</li>
       </ul>
     </div>
 
     <h4>The flow</h4>
     <ol class="flow">
-      <li class="flow-step offline">
-        <span class="screen">offline · IndexedDB</span>
+      <li class="flow-step">
+        <span class="screen">/sales/pos</span>
         <h5>Connection drops</h5>
-        <p>The header indicator shows <i>offline</i>. The service worker serves the cached shell. The catalogue comes from the last snapshot, and the UI says when that snapshot was taken.</p>
-      </li>
-      <li class="flow-step offline">
-        <span class="screen">offline · /sales/pos</span>
-        <h5>Sell from the snapshot</h5>
-        <p>Search the local catalogue. Batch selection uses the last-synced snapshot. The cart warns that stock figures are a snapshot.</p>
-      </li>
-      <li class="flow-step offline">
-        <span class="screen">offline · pending_operations</span>
-        <h5>Record it locally, first</h5>
-        <p>The outbox row is written with a client UUID, an immutable payload, one idempotency key and a payload hash — before any network attempt.</p>
-      </li>
-      <li class="flow-step offline">
-        <span class="screen">offline · print</span>
-        <h5>Print a provisional receipt</h5>
-        <p>Marked "Pending sync — provisional receipt" with a local reference. No server invoice number, because there is not one yet.</p>
+        <p>The request fails with <code>network.unreachable</code>. The screen shows the failed state and a retry action; no sale is recorded.</p>
       </li>
       <li class="flow-step">
-        <span class="screen">POST /sync/push</span>
-        <h5>Reconnect and push</h5>
-        <p>Operations go up in creation order, each in its own transaction. The server returns accepted, already_processed, rejected or conflict per operation.</p>
+        <span class="screen">shop process</span>
+        <h5>Switch to paper</h5>
+        <p>Staff record the sale on paper and tell the manager. There is no outbox and no provisional receipt to issue.</p>
       </li>
       <li class="flow-step">
-        <span class="screen">GET /sync/pull</span>
-        <h5>Pull what changed</h5>
-        <p>Changes since the cursor, per resource type, scoped by permission. The cursor is recorded only after a successful apply.</p>
+        <span class="screen">/sales/pos</span>
+        <h5>Retry once confirmed</h5>
+        <p>When the connection returns, the sale is posted with an idempotency key. A retry of the same key returns the original sale instead of creating a second one.</p>
       </li>
       <li class="flow-step">
-        <span class="screen">/sales/invoices</span>
-        <h5>Receive the final number</h5>
-        <p>The local record gains its server invoice number and the receipt re-prints with it. A conflict goes to a manager — never auto-resolved.</p>
+        <span class="screen">print · receipt</span>
+        <h5>Final invoice number</h5>
+        <p>The server confirms the sale, mints the invoice number and returns the receipt payload. Only then is the sale reported complete.</p>
       </li>
     </ol>
-
-    <div class="callout">
-      <strong>Stock conflict policy — DEC-1, decided.</strong> Bounded
-      allowance: a limited quantity per registered device is reserved
-      server-side before it disconnects, and the allocation is recorded. The
-      size of the allowance is a configured setting. <em>Pending with review</em>
-      was rejected because it permits negative stock, which the database-level
-      <code>CHECK (quantity_on_hand &gt;= 0)</code> exists to prevent.
-    </div>
 
     <!-- ---------- EPIC 4 ---------- -->
     <h2 id="ep4">Epic 4 — The stock ledger</h2>
@@ -1104,7 +1045,7 @@
 
     <div class="story">
       <div class="as-a"><b>As an</b> inventory clerk,</div>
-      <div class="i-want"><b>I want</b> every receipt, sale, return, adjustment and transfer to write one immutable movement with a type, delta, cost snapshot, reference, actor, device and idempotency key,</div>
+      <div class="i-want"><b>I want</b> every receipt, sale, return, adjustment and transfer to write one immutable movement with a type, delta, cost snapshot, reference, actor and idempotency key,</div>
       <div class="so-that"><b>so that</b> the ledger can always be reconciled against the shelf and nothing can be quietly rewritten.</div>
 
       <ul class="ac">
@@ -1759,16 +1700,14 @@
 
       <ul class="ac">
         <li>The switcher shows <b>native script</b> — "English" and "বাংলা".</li>
-        <li>It persists to a <b>cookie</b> (device-local, works offline) and to <code>staff_members.language</code> (follows the user to another device).</li>
+        <li>It persists to <b>browser local storage</b> and to <code>staff_members.language</code> (follows the user to another device).</li>
         <li>Switching does not lose an in-progress cart.</li>
-        <li>The Settings → General dropdown is wired to the <b>same source</b> and reduced to exactly <code>en</code> + <code>bn</code>. It currently lists <b>five languages with no behaviour behind any</b>.</li>
-        <li>The app moves under a <code>[locale]</code> segment with next-intl, and <code>&lt;html lang&gt;</code> is set dynamically.</li>
+        <li>The active locale is provided by <code>MessageProvider</code>; there is no <code>[locale]</code> URL segment.</li>
       </ul>
 
       <ul class="chips">
-        <li class="chip fe">src/i18n/{routing,request,navigation}.ts</li>
-        <li class="chip fe">src/middleware.ts</li>
-        <li class="chip fe">src/components/i18n/language-switcher.tsx</li>
+        <li class="chip fe">src/components/i18n/message-provider.tsx</li>
+        <li class="chip fe">src/lib/i18n/index.ts</li>
         <li class="chip tst">F-111…F-113</li>
       </ul>
     </div>
@@ -1781,13 +1720,12 @@
       <div class="so-that"><b>so that</b> a total of <code>1,25,000</code> reads as <code>১ লক্ষ ২৫ হাজার</code>, not as a foreign number.</div>
 
       <ul class="ac">
-        <li><code>formatCurrency</code> hardcodes <code>Intl.NumberFormat("en-US", { currency: "USD" })</code>. This is wrong for the target market and is replaced with a locale-aware <b>BDT</b> formatter.</li>
-        <li>There is <b>no date formatter at all</b> today — one is added.</li>
+        <li><code>frontend/src/lib/format.ts</code> provides a locale-aware <b>BDT</b> formatter and date formatters.</li>
         <li>Bangla uses South Asian grouping: <code>1,25,000</code>, not <code>125,000</code>.</li>
         <li>Digits are <b>Latin</b> in both locales.</li>
         <li>Medicine names, SKUs, batch numbers and invoice numbers stay in <b>Latin script</b> even in Bangla — they must match packaging and the regulatory record.</li>
         <li>Business dates use <code>Asia/Dhaka</code>, never the browser's timezone.</li>
-        <li>Count-bearing strings use ICU plural syntax.</li>
+        <li>Count-bearing strings use singular/plural keys with matching placeholders.</li>
       </ul>
 
       <ul class="chips">
@@ -1805,16 +1743,16 @@
       <div class="so-that"><b>so that</b> the customer can read their receipt.</div>
 
       <ul class="ac">
-        <li>A Bangla-capable font (Noto Sans Bengali or Hind Siliguri) is <b>self-hosted</b> — a CDN will not do, because the local install must work offline.</li>
+        <li>A Bangla-capable font is <b>self-hosted</b> — a CDN will not do.</li>
         <li>No tofu glyphs, no clipped text, no table overflow.</li>
         <li>Thermal 80mm fits in Bangla without clipping.</li>
         <li>A <b>pharmacy terminology glossary</b> is applied identically in the UI and on printed receipts. Inconsistency between screen and receipt is a top source of pharmacy complaints.</li>
         <li>Machine translation is a <b>first pass only</b>. Every key is reviewed by a native Bangla speaker. If a module's Bangla lags, it <b>ships in English</b> rather than shipping broken Bangla.</li>
-        <li><code>en.json</code> and <code>bn.json</code> always have identical key sets — a missing Bangla key <b>fails the build</b>.</li>
+        <li><code>en.json</code> and <code>bn.json</code> always have identical key sets.</li>
       </ul>
 
       <ul class="chips">
-        <li class="chip fe">src/i18n/messages/{en,bn}.json</li>
+        <li class="chip fe">src/lib/i18n/{en,bn}.json</li>
         <li class="chip fe">src/app/globals.css</li>
         <li class="chip tst">F-115…F-117</li>
         <li class="chip rsk">ACC-15</li>
@@ -1838,11 +1776,6 @@
         <h5>Print in Bangla</h5>
         <p>The receipt fits the paper. Self-hosted font, no tofu, no clipping, and the glossary applied exactly as on screen.</p>
       </li>
-      <li class="flow-step">
-        <span class="screen">offline</span>
-        <h5>Stay in Bangla without the network</h5>
-        <p>The service worker precaches both message bundles, and the active locale lives in <code>app_meta</code>.</p>
-      </li>
     </ol>
 
     <!-- ---------- FLOW MAP ---------- -->
@@ -1861,7 +1794,7 @@
         <tbody>
           <tr><td>1</td><td><b>The counter sale</b></td><td>Rezaul</td><td>Three people waiting, one prescription photo</td><td><code>/sales/pos</code></td><td>Phase 4 · the gate</td></tr>
           <tr><td>2</td><td>The prescription</td><td>Dr. Ayesha</td><td>A paper prescription with unreadable handwriting</td><td><code>/prescriptions</code></td><td>Epic 1</td></tr>
-          <tr><td>3</td><td>The disconnected counter</td><td>Rezaul</td><td>The link drops with three people waiting</td><td><code>/sales/pos</code> offline</td><td>Epic 1 · DEC-1</td></tr>
+          <tr><td>3</td><td>The disconnected counter</td><td>Rezaul</td><td>The link drops with three people waiting</td><td><code>/sales/pos</code> failure state</td><td>Epic 1</td></tr>
           <tr><td>4</td><td>The stock ledger</td><td>Mahmud</td><td>Monthly count, overnight expiry, a surprise delivery</td><td><code>/inventory/stock</code></td><td>Phase 3</td></tr>
           <tr><td>5</td><td>The delivery</td><td>Mahmud</td><td>A delivery that does not match the paperwork</td><td><code>/purchases/goods-received</code></td><td>Epic 4</td></tr>
           <tr><td>6</td><td>The regular customer</td><td>Rezaul</td><td>Mrs. Rahman, monthly, expecting her discount</td><td><code>/customers</code></td><td>Epic 1</td></tr>
@@ -1887,7 +1820,7 @@
       <table class="matrix">
         <thead>
           <tr>
-            <th>Persona</th><th>1 · Sale</th><th>2 · Rx</th><th>3 · Offline</th>
+            <th>Persona</th><th>1 · Sale</th><th>2 · Rx</th><th>3 · Network</th>
             <th>4 · Stock</th><th>5 · Delivery</th><th>6 · Customer</th>
             <th>7 · Money</th><th>8 · Insight</th><th>9 · Access</th><th>10 · Bangla</th>
           </tr>
@@ -1929,10 +1862,10 @@
 
     <div class="callout">
       <strong>Note the shape of it.</strong> The Cashier appears in four
-      epics and is the actor in three of them — the sale, the offline sale and
-      the customer. The Inventory Clerk is the actor in exactly two. That
-      asymmetry is deliberate: <strong>the product is the counter</strong>, and
-      everything else in this system exists to make the counter correct.
+      epics and is the actor in three of them — the sale, the network-outage
+      response and the customer. The Inventory Clerk is the actor in exactly
+      two. That asymmetry is deliberate: <strong>the product is the counter</strong>,
+      and everything else in this system exists to make the counter correct.
     </div>
 
     <!-- ---------- TRACEABILITY ---------- -->
@@ -1963,10 +1896,9 @@
           <tr><td>US-2.3 Dispensing</td><td>F-51</td><td>§5.7</td><td>ACC-12</td></tr>
           <tr><td>US-2.4 Prescription gate</td><td>F-52</td><td>§5.3</td><td>—</td></tr>
           <tr><td>US-2.5 Clinical notes</td><td>F-08, F-53</td><td>§10 · <strong>DEC-9</strong></td><td>ACC-8</td></tr>
-          <tr><td>US-3.1 Offline operation</td><td>F-100, F-102</td><td>§8 · <strong>DEC-12</strong></td><td>—</td></tr>
-          <tr><td>US-3.2 The outbox</td><td>F-103</td><td>§8 <em>The outbox</em></td><td>ACC-4</td></tr>
-          <tr><td>US-3.3 Provisional receipt</td><td>F-107</td><td>§8 <em>Provisional receipts</em></td><td>—</td></tr>
-          <tr><td>US-3.4 Sync &amp; conflict</td><td>F-104, F-105, F-106</td><td>§8 · <strong>DEC-1</strong></td><td>ACC-4, ACC-5</td></tr>
+          <tr><td>US-3.1 Network failure</td><td>F-118, F-120</td><td>§8</td><td>ACC-4</td></tr>
+          <tr><td>US-3.2 Safe retry</td><td>F-23</td><td>§5.7 · Exactly-once</td><td>ACC-2</td></tr>
+          <tr><td>US-3.3 Final receipt</td><td>F-25, F-125</td><td>§5.9</td><td>—</td></tr>
           <tr><td>US-4.1 Stock ledger</td><td>F-32, F-33, F-34</td><td>§4 <em>Stock</em></td><td>ACC-9</td></tr>
           <tr><td>US-4.2 Adjustments</td><td>F-35</td><td>§16 gap 14</td><td>—</td></tr>
           <tr><td>US-4.3 Expiry</td><td>F-31, F-38</td><td>§4 <em>Batch</em></td><td>—</td></tr>
@@ -2010,14 +1942,13 @@
         </thead>
         <tbody>
           <tr><td><code>docs/product-specifications.md</code></td><td>The counter workflow, the three invariants, the domain model, the API contract, the eight UI states, §16's known gaps, and the §11 acceptance criteria</td></tr>
-          <tr><td><code>docs/decisions.md</code></td><td>DEC-1…DEC-18 — the settled rules behind the offline allowance, FEFO override authority, discount authority, clinical-note access, credit, the register session, numbering and refunds</td></tr>
-          <tr><td><code>docs/features-planning.md</code></td><td>The F-01…F-127 feature list — the work each story is measured against</td></tr>
-          <tr><td><code>docs/database-planning.md</code></td><td>The 69-table schema, the reference-number schemes, the immutability tiers and where each decision lands in the data model</td></tr>
+          <tr><td><code>docs/decisions.md</code></td><td>DEC-1…DEC-40 — the settled rules behind FEFO override authority, discount authority, clinical-note access, credit, the register session, numbering and refunds (DEC-1 and DEC-31 are superseded by the online-only removal)</td></tr>
+          <tr><td><code>docs/features-planning.md</code></td><td>The F-01…F-129 feature list — the work each story is measured against</td></tr>
+          <tr><td><code>docs/database-planning.md</code></td><td>The current 68-table online schema, the reference-number schemes, the immutability tiers and where each decision lands in the data model</td></tr>
           <tr><td><code>.agents/skills/pos-checkout/</code></td><td>The normative checkout sequence, the pricing authority rule and the five required tests</td></tr>
-          <tr><td><code>.agents/skills/offline-sync/</code></td><td>The outbox format, the sync protocol, the provisional-receipt rule and the never-auto-resolve-a-conflict rule</td></tr>
           <tr><td><code>.agents/skills/i18n-bangla/</code></td><td>The catalogue discipline, the codes-not-prose rule, BDT formatting and the Bangla typography requirements</td></tr>
           <tr><td><code>.agents/skills/security-review/</code></td><td>Argon2id, opaque sessions, server-side RBAC, PHI handling and the money-and-stock integrity checks</td></tr>
-          <tr><td><code>frontend/src/</code></td><td>The 58 real routes and the nav tree these stories are mapped onto</td></tr>
+          <tr><td><code>frontend/src/</code></td><td>The 59 real routes and the nav tree these stories are mapped onto</td></tr>
         </tbody>
       </table>
     </div>

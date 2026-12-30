@@ -56,7 +56,6 @@ def _row(row: AuditLog) -> AuditLogRow:
         after_data=row.after_data,
         reason=row.reason,
         ip_address=row.ip_address,
-        device_id=row.device_id,
         correlation_id=row.correlation_id,
         occurred_at=row.occurred_at,
     )

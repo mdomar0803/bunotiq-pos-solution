@@ -73,7 +73,6 @@ class StockMovementSummary(BaseModel):
     reference_number: str | None
     occurred_at: str
     actor_id: uuid.UUID | None
-    device_id: uuid.UUID | None
     notes: str | None
 
 

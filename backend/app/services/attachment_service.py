@@ -15,8 +15,8 @@ safe to hold one on a shared pharmacy machine, and all three live here:
 - **Every read is audited.** The bytes are served only through
   `GET /api/v1/attachments/{id}/content`, which writes an `audit_logs` row
   *before* streaming the bytes and sends `Cache-Control: no-store, private`.
-  A prescription image must not survive in a device's cache after the
-  device has left the pharmacy.
+  A prescription image must not survive in a browser cache after the
+  browser has left the pharmacy.
 
 **A refused upload writes no file.** The size is enforced while the body
 is streamed, so an oversized upload never lands on the disk at all.

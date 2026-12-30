@@ -12,7 +12,7 @@
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 
 type ReportHeaderProps = {
   title: string;

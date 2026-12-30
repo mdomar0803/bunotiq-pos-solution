@@ -144,7 +144,7 @@ async def list_sellable_batches(
 
     The available figure is `quantity_available`, which is on-hand minus
     reserved — the reserved column the POS ignores today (F-32). The POS
-    must honour it, or the Phase 5 offline allowance means nothing.
+    must honour it so committed stock cannot be oversold.
     """
     today = _business_today()
 

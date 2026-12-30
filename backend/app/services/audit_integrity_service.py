@@ -26,9 +26,8 @@ This service therefore does two separate jobs:
    know why it happened.
 
 The canonical payload is defined once, here, and must match the trigger's
-definition exactly. The two are kept honest by
-`tests/test_audit_integrity.py`, which recomputes a hash from a row the
-application wrote and asserts it equals the hash the database stored.
+definition exactly: both sides recompute a hash from the same row and must
+agree with the hash the database stored.
 """
 
 import hashlib
@@ -66,7 +65,6 @@ def canonical_payload(
     before_data_text: str | None,
     after_data_text: str | None,
     reason: str | None,
-    device_id: uuid.UUID | None,
     correlation_id: str | None,
     ip_address: str | None,
     occurred_at: datetime,
@@ -74,9 +72,8 @@ def canonical_payload(
     """The exact string the trigger hashes.
 
     This must stay byte-for-byte identical to the payload in the
-    `bunotiq_audit_chain()` trigger (migration `0011`). The test
-    `test_the_application_recomputes_the_hash_the_database_stored` proves
-    that it does.
+    `bunotiq_audit_chain()` trigger (migration `0011`), so the application
+    and the database always compute the same hash for the same row.
 
     The two JSONB columns are passed in **as text**, not as dictionaries.
     That is deliberate: the trigger hashes PostgreSQL's own `::text`
@@ -114,7 +111,6 @@ def canonical_payload(
             before_data_text or "",
             after_data_text or "",
             reason or "",
-            str(device_id) if device_id else "",
             correlation_id or "",
             ip_address or "",
             _timestamp_text(occurred_at),
@@ -287,7 +283,6 @@ async def verify_chain(
                 before_data_text=row["before_data_text"],
                 after_data_text=row["after_data_text"],
                 reason=row["reason"],
-                device_id=row["device_id"],
                 correlation_id=row["correlation_id"],
                 ip_address=row["ip_address"],
                 occurred_at=row["occurred_at"],
@@ -372,7 +367,6 @@ _CHAIN_COLUMNS = (
     AuditLog.entity_type,
     AuditLog.entity_id,
     AuditLog.reason,
-    AuditLog.device_id,
     AuditLog.correlation_id,
     AuditLog.occurred_at,
     AuditLog.prev_hash,
@@ -438,7 +432,6 @@ async def rebuild_chain(
                     before_data_text=row["before_data_text"],
                     after_data_text=row["after_data_text"],
                     reason=row["reason"],
-                    device_id=row["device_id"],
                     correlation_id=row["correlation_id"],
                     ip_address=row["ip_address"],
                     occurred_at=row["occurred_at"],

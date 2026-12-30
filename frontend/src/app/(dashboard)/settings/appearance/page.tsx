@@ -33,7 +33,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { ErrorState } from "@/components/ui/resource-state";
 import { useResource } from "@/hooks/use-resource";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { fetchAppearance } from "@/lib/api/settings";
 import { ThemeSelector } from "@/components/settings/theme-selector";
 import {

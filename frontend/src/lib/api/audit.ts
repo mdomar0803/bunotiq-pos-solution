@@ -11,7 +11,7 @@
  * happens and is never edited, which is what makes it evidence.
  */
 
-import { get } from "@/lib/offline/api";
+import { get } from "@/lib/api/client";
 import type { IsoDateTime } from "@/lib/api/types";
 
 /** One row of the audit trail. */
@@ -26,7 +26,6 @@ export type AuditLog = {
   after_data: Record<string, unknown> | null;
   reason: string | null;
   ip_address: string | null;
-  device_id: string | null;
   correlation_id: string | null;
   occurred_at: IsoDateTime;
 };

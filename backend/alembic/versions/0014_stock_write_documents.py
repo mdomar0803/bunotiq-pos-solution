@@ -722,7 +722,7 @@ def _guard_line_tables() -> None:
     that might have moved.
 
     The function is re-declared with `CREATE OR REPLACE` so that this
-    migration is self-contained, the same way `0002`, `0007`, `0009` and
+    migration is self-contained, the same way `0002`, `0009` and
     `0011` do it.
     """
     op.execute(

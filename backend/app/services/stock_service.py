@@ -235,7 +235,6 @@ async def list_batch_movements(
                 "reference_number": movement.reference_number,
                 "occurred_at": movement.occurred_at.isoformat(),
                 "actor_id": str(movement.actor_id) if movement.actor_id else None,
-                "device_id": str(movement.device_id) if movement.device_id else None,
                 "notes": movement.notes,
             }
         )

@@ -1,6 +1,6 @@
 ---
 name: i18n-bangla
-description: BunotiQ bilingual UI — English (default) and Bangla. Message catalogue discipline, key parity, locale-aware BDT/number/date formatting, Bangla font and layout rules, code-not-prose API responses, offline message precaching. Use when adding any user-facing string, formatting currency/numbers/dates, translating a screen, or wiring the language switcher.
+description: BunotiQ bilingual UI — English (default) and Bangla. Message catalogue discipline, key parity, locale-aware BDT/number/date formatting, Bangla font and layout rules, code-not-prose API responses. Use when adding any user-facing string, formatting currency/numbers/dates, translating a screen, or wiring the language switcher.
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 when_to_use: Use when the user asks to add or change UI text, add a page or feature with user-facing strings, translate a screen, set up or fix the language switcher, format currency/numbers/dates, or add error messages. Examples: 'add a button to the invoices page', 'translate the POS screen to Bangla', 'show BDT with lakh grouping', 'language switcher does nothing', 'add a validation message', 'new settings page'.
 argument-hint: "[optional: scope — a page path, a feature, or 'catalogue']"
@@ -92,18 +92,16 @@ src/i18n/
 - [ ] A switcher sits in the **header/top bar** — not only buried in
       Settings. Staff should not have to hunt for it.
 - [ ] It shows the native script: **"English"** and **"বাংলা"**.
-- [ ] It persists to a **cookie** so it survives reload and works offline.
+- [ ] It persists to **browser local storage** so it survives a reload.
 - [ ] It also persists to the **server** (`staff_members.language`) so the
-      choice follows the user to another device. Cookie is the
-      device-local/offline fallback.
+      choice follows the user to another device.
 - [ ] The existing Settings → General Language dropdown is wired to the
       **same** source of truth and reduced to exactly `en` + `bn`.
 - [ ] Switching language does not lose in-progress work (e.g. a filled cart).
 
 **Success criteria**:
 - [ ] Switcher updates the UI without a full page reload.
-- [ ] The choice survives reload, and a full reload with no network still
-      renders Bangla.
+- [ ] The choice survives a reload.
 - [ ] The Settings dropdown and the header switcher never disagree.
 
 ### 4. Extract strings — as you go, not as a sweep
@@ -160,8 +158,7 @@ Bangla glyphs are **taller** than Latin and carry ascenders/descenders that
 need more vertical room.
 
 - [ ] A **Bangla-capable font** is self-hosted (Noto Sans Bengali or Hind
-      Siliguri) and wired into `globals.css` `@theme`. Do not rely on a CDN —
-      the pharmacy's local install must work offline.
+      Siliguri) and wired into `globals.css` `@theme`. Do not rely on a CDN.
 - [ ] Verify no **tofu glyphs** (□) appear on the pharmacy's actual
       Windows/Android devices.
 - [ ] Line-height is increased for Bangla text; check `globals.css` for a
@@ -237,19 +234,6 @@ language possible without touching the API.
 **Success criteria**:
 - [ ] Glossary exists and is applied.
 - [ ] Reviewed status tracked; unreviewed keys are identifiable.
-
-### 10. Offline behaviour
-
-- [ ] The **service worker precaches both** `en.json` and `bn.json` so an
-      offline device renders in the user's language.
-- [ ] The active locale is stored in IndexedDB `app_meta`.
-- [ ] Switching language while offline updates the UI from the local bundle.
-- [ ] A service-worker update does not serve a stale message bundle after a
-      language switch.
-
-**Success criteria**:
-- [ ] Offline device renders Bangla correctly.
-- [ ] Language switch works offline.
 
 ### 11. Automated checks
 

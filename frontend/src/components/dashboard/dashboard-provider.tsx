@@ -26,7 +26,7 @@ import {
   fetchDashboard,
   type DashboardData,
 } from "@/lib/api/dashboard";
-import { ApiError } from "@/lib/offline/api";
+import { ApiError } from "@/lib/api/client";
 
 type DashboardContextValue = {
   /** The figures, or `null` while the request is in flight. */
@@ -64,11 +64,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       } catch (caught) {
         if (cancelled) return;
 
-        // A revoked device is told to purge its local cache rather than
-        // left staring at an error it cannot fix.
-        if (caught instanceof ApiError && caught.isRevoked) {
-          setError({ message: caught.message });
-        } else if (caught instanceof ApiError) {
+        if (caught instanceof ApiError) {
           setError({ message: caught.message });
         } else {
           setError({

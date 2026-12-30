@@ -1,6 +1,6 @@
 # BunotiQ Pharmacy POS — Decision Record
 
-**Version:** 1.3 · **Updated:** 9 December 2026
+**Version:** 1.4 · **Updated:** 31 December 2026
 
 Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
 the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12,
@@ -39,9 +39,9 @@ to implement it — it is an open question with a named owner and a deadline.
 
 | # | Decision | Status | Blocks |
 |---|---|---|---|
-| DEC-1 | Offline stock conflict policy | **Decided** — bounded allowance, with strict as the fallback | Phase 5 |
-| DEC-2 | Number of POS terminals | **Provisional** — one terminal at pilot | Phase 5 |
-| DEC-3 | Deployment topology | **Decided** — single shop computer, Docker Compose | Phase 8 |
+| DEC-1 | Offline stock conflict policy | **Removed** — offline-first architecture removed; online-only | — |
+| DEC-2 | Number of POS terminals | **Provisional** — one terminal at pilot | — |
+| DEC-3 | Deployment topology | **Decided** — single shop computer, local FastAPI + PostgreSQL, frontend same origin | Phase 8 |
 | DEC-4 | Customer credit allowed at the till | **Decided** — yes, bounded by balance | Phase 4 |
 | DEC-5 | Who may override FEFO batch selection | **Decided** — Pharmacist + Manager, audited | Phase 4 |
 | DEC-6 | Discount authority by role | **Decided** — Manager above cap, Cashier within | Phase 4 |
@@ -69,7 +69,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-28 | How a report keeps revenue and outstanding balance apart | **Decided** — separate figures, reported side by side | Phase 7 — **shipped** |
 | DEC-29 | How the audit trail proves it was not edited | **Decided** — a database-computed hash chain, verified separately | Phase 8 — **shipped** |
 | DEC-30 | How a backup is encrypted, kept, and proved | **Decided** — a separate key, bounded retention, and a restore drill | Phase 8 — **shipped** |
-| DEC-31 | What revoking a device actually does | **Decided** — it revokes the sessions bound to the device | Phase 8 — **shipped** |
+| DEC-31 | What revoking a device actually does | **Removed** — devices and sync removed; online-only | — |
 | DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
 | DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | Phase 9 — **shipped** |
 | DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
@@ -81,8 +81,15 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-40 | What the low-stock filter counts, and what a request that cannot be honoured says | **Decided** — the stock totals are joined with an outer join and coalesced to zero, so a never-stocked medicine is judged; a field that cannot be honoured is refused, not dropped | Phase 9 — **shipped** |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
-only the pilot pharmacy can supply. Neither blocks Phase 1, Phase 2 or the
-architecture of any later phase — see each entry for exactly what it holds up.
+only the pilot pharmacy can supply. Neither blocks the online-only
+architecture. DEC-1 and DEC-31 were superseded by the removal of the
+offline-first architecture.
+
+**31 December 2026 — offline-first removed.** The PWA shell, service worker,
+IndexedDB, outbox, sync engine, device trust endpoints and provisional
+receipts were removed. Migration `0020_remove_offline` drops the related
+tables, columns and permissions from existing databases. DEC-1 and DEC-31
+are retained below for history only.
 
 **DEC-19 … DEC-24 were settled in Phase 6** rather than in Phase 0, because they
 concern contracts that did not exist until the Purchasing and Prescriptions
@@ -130,69 +137,36 @@ zero; the second is now a `422`.
 
 ## The decisions
 
-### DEC-1 — Offline stock conflict policy
+### DEC-1 — Offline stock conflict policy (removed)
 
-**Decision.** **Bounded allowance.** Before a terminal loses connectivity, the
-server reserves a limited quantity per registered device. The reservation is
-recorded in `stock_levels.quantity_reserved`, so the server always knows what
-the device was entitled to sell.
+**Status.** Removed. The offline-first architecture was removed and the
+application is online-only. There is no offline stock reservation, device
+allowance or client-side sale queue. The server locks stock at checkout and
+refuses an oversell in the normal online flow.
 
-**Status.** Decided. The *policy* is settled; the *allowance quantity* is a
-configured setting, not a constant.
-
-**Rationale.** A single pharmacy has a small, finite stock. Strict blocking
-would mean a terminal that loses its network link cannot sell anything — at a
-busy counter that reads as the shop being closed, and staff would route around
-it by keeping a second connection or by recording sales on paper. "Pending
-with review" is worse: it permits negative stock, which the spec's
-`CHECK (quantity_on_hand >= 0)` exists to prevent, and an oversell in a
-regulated pharmacy is a licensing problem, not a reporting nuisance.
-
-Bounded allowance is the middle position: offline operation stays useful, and
-the oversell window is capped at a quantity the owner can choose to make small.
-
-**Implementation notes.**
-- The allowance is a **business setting**, not a hardcoded number. The owner
-  chooses it; a sensible default is derived from the size of the location's
-  stock. It is not a decision this project should make for them.
-- The reservation is **server-side and recorded**. The client does not decide
-  what it was entitled to sell.
-- A sale exceeding the allowance is **never auto-resolved**. It becomes a
-  conflict routed to a manager (spec §8, `.agents/skills/offline-sync/`).
-- If the pilot runs more terminals than the allowance was sized for, the
-  fallback is strict — see DEC-2.
-
-**Blocks.** Phase 5 (offline POS & sync) — F-106.
-
-**Revisit when.** The allowance proves too tight in practice (staff blocked
-from selling), or the pilot confirms a terminal count high enough that
-per-device reservations are impractical.
-
----
+The original bounded-allowance policy is retained in git history for the
+record; it is not implemented.
 
 ### DEC-2 — Number of POS terminals
 
 **Decision.** **Provisional: one terminal at pilot.** The architecture supports
-any number; the pilot is assumed to run a single POS terminal, with the
-offline allowance sized for that.
+any number; the pilot is assumed to run a single POS terminal. The number of
+terminals no longer sizes an offline allowance.
 
 **Status.** Provisional — pending confirmation from the pilot pharmacy.
 
-**Rationale.** This is the only fact in DEC-1..DEC-18 that cannot be derived
-from the code, the spec or reasonable reasoning. It is an operational fact
-about the pilot shop, and guessing it silently would make DEC-1's branch
-selection and the allowance quantity look settled when neither is.
+**Rationale.** This is an operational fact about the pilot shop. The
+application runs online-only, so the terminal count affects only deployment
+and training, not stock reservation or sync capacity.
 
 One terminal is assumed because it is the smallest assumption that is also
 *safe*: with a single terminal, bounded allowance and strict produce nearly
 identical behaviour, so an incorrect guess of "one" cannot oversell. Guessing
 "three" and being wrong in the other direction would.
 
-**What this actually blocks.** Only the *magnitude* of the DEC-1 allowance,
-not the policy, not the schema, not the sync protocol. Phases 1–4 are
-unaffected — they run against a single online terminal either way.
+**What this actually blocks.** Nothing in the online architecture.
 
-**Owner.** Pilot pharmacy. **Confirm before** Phase 5 begins.
+**Owner.** Pilot pharmacy. **Confirm at** pilot deployment.
 
 **Revisit when.** The pilot shop confirms its terminal count, or a second
 terminal is installed.
@@ -201,17 +175,15 @@ terminal is installed.
 
 ### DEC-3 — Deployment topology
 
-**Decision.** **A single shop computer running Docker Compose.** FastAPI and
-PostgreSQL run as Docker services on it; the frontend is served through the
-same local reverse proxy.
+**Decision.** **A single shop computer** running FastAPI and PostgreSQL
+locally, with the frontend served behind the same origin/local reverse proxy.
 
 **Status.** Decided.
 
-**Rationale.** The pharmacy owns one machine and one internet connection that
-is not guaranteed. A single-host deployment means one thing to back up, one
-thing to restore and one thing to keep offline. It also means the API can be
-run without internet access — which the offline requirements demand and which
-a hosted deployment cannot promise.
+**Rationale.** The pharmacy owns one machine. A single-host deployment means
+one thing to back up, one thing to restore and one place to keep the database
+off the LAN. The application itself is online-only: all screens call the API
+directly.
 
 **Implementation notes.**
 - PostgreSQL is **not exposed to the LAN**. Only the API connects to it.
@@ -555,14 +527,13 @@ home needs a remote-desktop session, not a public API.
 
 **Implementation notes.**
 - PostgreSQL is **not exposed to the LAN or the internet**. Only the API
-  connects to it (spec §10, `backend/docker/compose.yaml`). The backend's
-  compose file publishes **no** database port; the API itself is published on
-  loopback only, so LAN traffic arrives through the reverse proxy.
+  connects to it. Bind PostgreSQL to loopback and route LAN traffic through
+  the local reverse proxy.
 - LAN access is over **HTTPS** through the local reverse proxy (Caddy or
   Nginx), so session cookies can be `Secure`.
 - CORS is an **explicit allowlist** — never `*`, never reflecting an arbitrary
-  `Origin` with credentials enabled. The current `allow_origins=["*"]` in
-  `backend/app/main.py` is a finding and is replaced in Phase 1 (F-123).
+  `Origin` with credentials enabled. `backend/app/main.py` reads
+  `CORS_ORIGINS`.
 - No cloud tunnel, no public reverse-proxy rule, no port forwarding.
 
 **Blocks.** Phase 8 (hardening) — deployment and the security checklist.
@@ -717,8 +688,8 @@ The full scheme is in spec §4. The formats differ per document type
 number.
 
 **Implementation notes.**
-- The offline client **never mints an invoice number**. It uses a local
-  provisional reference until the sale syncs (spec §8).
+- No client ever mints an invoice number; every document number is allocated
+  server-side inside the creating transaction.
 - `number_sequences` is allocated inside the transaction that creates the
   document, so a rolled-back transaction does not burn a number.
 - `TXN-` is the **financial** ledger only. The customer ledger is `CTX-`. The
@@ -1034,7 +1005,7 @@ object storage, the column changes meaning and the endpoint does not.
   streaming — so a refused upload writes **no file**.
 - `DELETE /attachments/{id}` soft-deletes the row (`deleted_at`), removes the
   file and writes an audit row.
-- Attachments are **never cached offline**.
+- Attachments are never stored in browser storage.
 
 **Blocks.** Phase 6 (prescriptions).
 
@@ -1213,9 +1184,9 @@ position.
   with six microsecond digits, because a bare `::text` would render in the
   session's timezone and the same row would hash differently on a machine set
   to Asia/Dhaka.
-- `tests/test_audit_integrity.py` recomputes a hash from a row the application
-  wrote and asserts it equals the hash the database stored. That test is what
-  keeps the trigger and the service from drifting.
+- The trigger and the service must stay byte-for-byte identical; a regression
+  test must recompute a hash from a row the application wrote and compare it
+  with the database hash whenever the test suite is restored.
 - A row whose free-text fields contain the `|` separator is reported as
   **unverifiable**, not as a break. Two different rows must never be able to
   hash to the same payload.
@@ -1301,103 +1272,33 @@ manifest is replaced by a verification against the provider's own tooling.
 
 ---
 
-### DEC-31 — What revoking a device actually does
+### DEC-31 — What revoking a device actually does (removed)
 
-**Decision.** Revoking a device is **not** a status change. It revokes the
-device, turns its offline permission off, **and revokes every live staff
-session bound to it**, with `revoked_reason = device_revoked`. The sessions
-are revoked rather than deleted, so the row remains the evidence that somebody
-was signed in on that terminal when it was pulled. Three operations exist:
-revoke one device, revoke many at once, and rotate a device's credential.
-
-The session-to-device **binding** is written by the sync endpoints: the first
-sync through a terminal makes that session a session *of that terminal*, and it
-stays bound. A session that tries to sync through a second device is refused.
-
-**Status.** Decided.
-
-**Rationale.** The obvious implementation — set `status = 'revoked'` and let
-the sync door refuse the device — does not do what the word "revoke" means.
-The terminal was lost, or stolen, or misplaced. The person holding it can
-still open the POS and ring up a sale. Refusing its sync calls stops it
-trading *offline*, and does nothing at all to a terminal that has a working
-connection. A revoked device that keeps its sessions alive is a revoked device
-that can still be used, which is the opposite of what the owner was told had
-happened.
-
-The binding is the other half of the same problem. Before it, a session was
-never *a device's* session: the device id on `staff_sessions` was only ever
-set for a session that had been told which terminal it was on, and the login
-endpoint has no device to say. So a revocation swept the device's sessions and
-found none — the stolen terminal's session was somebody's session, just not
-the device's. Binding the session on first sync closes that gap, and it is
-what makes the sweep reach the terminal that was actually stolen.
-
-The binding is deliberately **not** re-bindable. A session that could wander
-to another terminal would let one stolen terminal's revocation be dodged by
-moving the session somewhere else, which defeats the whole operation.
-
-**Rotating the key is a different operation, not a softer revocation.** It is
-for the case where the **key** was exposed — a screenshot, a support call, a
-log — but the terminal itself is still legitimate. The device keeps its
-identity, its approval and its offline permission; only the credential changes.
-It is the **wrong** operation for a lost terminal: whoever holds the terminal
-can still present the old key, rotating only invalidates the key the *server*
-knows, the terminal would have to be re-keyed in person, and the sessions stay
-alive. So a revoked device cannot be re-keyed — it has to be registered again,
-and the revocation stays on the record.
-
-**Implementation notes.**
-- A bulk revocation requires a **reason** (8–500 characters), unlike the
-  single-device request. A bulk revocation kills several terminals at the same
-  moment, and the reason is the only record of why.
-- A bulk revocation refuses the **whole** operation on an unknown device id,
-  naming the ids it did not find. Revoking half a list and failing on the rest
-  is worse than refusing: the caller would not know what actually happened.
-- A device that was already revoked is not counted as *newly* revoked, but its
-  sessions are still swept — a device revoked in a hurry, before the bulk
-  operation existed, may still have live sessions on it.
-- Turning offline operation **off** is always allowed, on any device. Stopping
-  a terminal trading offline is never the wrong direction; only turning it
-  **on** requires an approved device.
-- The binding is **flushed** by the dependency and **committed by the route**,
-  because the codebase's rule is that the router owns the transaction
-  boundary. `GET /sync/status` is the one read-only route that has to persist
-  the binding, so it commits it itself. Committing inside the dependency would
-  have persisted the binding even when the request it was made for failed.
-
-**Blocks.** Phase 8 (the device revocation workstream). Shipped.
-
-**Revisit when.** The pharmacy runs terminals in a pool — a shared tablet
-handed between staff members through the day — at which point the binding
-becomes too strict and the model will need a "this session may use any device
-in the counter group" variant.
-
----
+**Status.** Removed. Devices, device keys, device-bound sessions and the sync
+endpoints were removed with the offline-first architecture. There is no device
+revocation or offline permission. Staff sessions are still revoked when a
+member is disabled, their role changes or their password changes.
 
 ### DEC-32 — How the permission catalogue is guarded
 
 **Decision.** Reading the catalogue and changing it are **separate rights**.
 `settings.view_roles` is the right to see which roles exist and what each of
 them may do; `settings.manage_roles` is the right to create a role or change
-what it may do. `devices.view` is the right to read the list of registered
-terminals; `devices.approve` and `devices.revoke` are the rights to change
-one. The catalogue is now **70 permissions in 15 groups**.
+what it may do. The catalogue is now **63 permissions in 13 groups**; the
+`devices.*` keys were removed by `0020_remove_offline`.
 
-And the rule that every protected route declares a permission is
-**automated**: `backend/scripts/security_check.py` walks the application's own
-route table — the one the server serves — and asks four questions of every
-route. It runs in CI as the `security` job.
+Every protected route must declare a permission dependency. The old
+`backend/scripts/security_check.py` route walk is not present in the current
+tree; when restoring automated checks, walk the application's own route table
+rather than a second list.
 
 **Status.** Decided.
 
 **Rationale.** Two problems, one cause.
 
-The first is that the routes and the catalogue had drifted. The contract said
-`POST /api/v1/devices` required `devices.approve`; the router said
-"authenticated". The contract said nothing about the role catalogue at all, so
-the router said "authenticated" there too — and a **cashier** could read the
-map of who may do what in the pharmacy. Splitting read from change fixes both
+The first is that the routes and the catalogue had drifted. The role
+catalogue had no separate read permission, so a **cashier** could read the
+map of who may do what in the pharmacy. Splitting read from change fixes that
 without giving anyone more power than they had before: a Manager can now read
 the catalogue and still cannot change a role.
 
@@ -1407,24 +1308,11 @@ that **forgets** its dependency looks exactly like one that has it. Nothing
 fails; the route is simply open. A review catches the instances that exist at
 the moment it runs and says nothing about the next one.
 
-So the rule had to become a check. The script reads the route table the
-application itself builds, which means it cannot drift from what the server
-actually serves — there is no second list to keep in step. Each rule was
-verified by **injecting the fault it looks for** and confirming the check
-reported it, then removing the fault: a check that finds nothing is only
-evidence if it *can* find something.
-
-**The two allowlists are short and every entry carries a reason.** Eight
-routes are open to the world (the probes, the login, the bootstrap, the
-password reset, the root pointer). Nine act on the caller's own account. One
-— the reports route — resolves its permission from the report's kind at
-request time, which a static check cannot see. A route that is not on one of
-the three lists has to be protected.
-
-**What the check cannot do.** It reads the code; it does not run the system.
-A route can pass every check and still be wrong — a permission checked against
-the wrong thing, a missing object-level check, a transaction that does not
-cover what it should. Those are found by the test suite and by reading.
+So the rule is a review gate: every protected route declares its permission
+dependency, and the only public routes are the probes, login, password
+reset/forgot and 2FA enrol/verify. A permission checked against the wrong
+thing, a missing object-level check or a transaction that does not cover what
+it should is still found by review and tests.
 
 **Blocks.** Phase 8 (the security review workstream). Shipped.
 
@@ -1578,41 +1466,26 @@ the table is a defect, and a test fails the build when it happens.
 **Status.** Decided.
 
 **Rationale.** This was found by counting, not by a test failing. Phase 8's
-security review added two rights to the catalogue:
-
-- `devices.view` — reading the list of terminals;
-- `settings.view_roles` — reading the roles and the permission catalogue.
-
-Both were **enforced** by live routers (`routers/devices.py` guards the
-terminal list; `routers/roles.py` guards the role catalogue) and both were
-already in `ROLE_SEEDS`. But no migration ever **wrote them into the
-`permissions` table**, so the catalogue held 69 keys while the seeded table
-held 67.
-
-**Why it did not crash.** The guards resolve a permission by joining the
-staff member's grants through `permissions.id`, and a grant for a key that
-is not in the table cannot exist — so those two screens were reachable only
-by a member who was granted the key by some other route, and for everyone
-else the guard had no row to match. **The right was documented and
-unenforced.** That is the worst kind of gap: it looks correct.
+security review added `settings.view_roles` to the catalogue; the
+`devices.view` right was also added then and was removed later by
+`0020_remove_offline`. Migration `0013_seed_view_permissions` seeds the
+remaining `settings.view_roles` key and its grants.
 
 **Why a seed and not a change to the routers.** The routers were right.
 Reading the terminal list and reading the role catalogue are rights in
-their own right, not side effects of approving a device or changing a role
+their own right, not side effects of changing a role
 — that separation is DEC-32. The catalogue was right too. What was missing
 is the third step: the table the catalogue is supposed to be seeded into.
-Migration `0013_seed_view_permissions` seeds the two keys and the grants
-that follow from `ROLE_SEEDS`, idempotently and validated against the
-catalogue, exactly as `0002`, `0006`, `0007` and `0011` were.
+Migration `0013_seed_view_permissions` seeds `settings.view_roles` and the
+grants that follow from `ROLE_SEEDS`, idempotently and validated against the
+catalogue, exactly as `0002`, `0006` and `0011` were.
 
 **The check that catches the next one.** The frontend used to mirror the
-catalogue in a TypeScript file and a test compared the two. The frontend no
-longer does that — the permissions screen reads `GET /permissions` and the
-roles screen reads each role's own keys, so a static mirror would have been
-a second copy of the truth that could drift and that nothing reads. The
-test now checks the **seeded table** against the catalogue instead, which
-is the stronger check: the guards read the rows, so the rows are what has
-to be right.
+catalogue in a TypeScript file. The frontend no longer does that — the
+permissions screen reads `GET /permissions` and the roles screen reads each
+role's own keys, so the server catalogue is the single source of truth.
+Any future test suite must check the **seeded table** against the catalogue,
+because the guards read the rows.
 
 **Blocks.** Nothing. This is a rule about how the catalogue is seeded and
 verified.
@@ -2115,4 +1988,5 @@ that takes the approval permission.
 | 8 December 2026 | DEC-38 added, settled while Phase 9 built the notifications: the inbox is **per person** — the fact is one row in `notifications`, and each person who has to see it gets one row in `notification_recipients` with their own `read_at` and `dismissed_at`. Reading your own alerts is **not an administrative act**, so `notifications.view` is a right every role holds and `notifications.manage` stays with the Administrator alone; the contract had named `notifications.view` all along, and the catalogue had not caught up — the same seam DEC-34 recorded for Phase 8, closed by migration `0017`. The content is a **catalogue key**, never a sentence, so a notification can be shown in the member's own language; the generator's `dedupe_key` stops the same alert being raised every night; and the bell and the page read **one** endpoint, so they cannot disagree (F-86). The preferences are the `staff_members.notification_preferences` column, the endpoint takes **no member id**, and an absent key means **on**. |
 | 8 December 2026 | DEC-39 added, settled while Phase 9 closed the last three gaps — the bank account, the appearance palette and the tender switch. A **bank account is soft-deleted**, because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer; the row survives so the shop can still answer "which account did we print on that invoice?", and the **account number is a string**, because a leading zero dropped by an integer round-trip is an account that no longer exists. The number is in the response — the owner needs to read it back against the bank's paper — but **out of the audit row** and redacted from the logs. The **palette is an override**, not the palette: the design system's colours stay compiled into `globals.css`, because the build must not depend on a database to be legible, and what the server holds is the shop's difference from them; the token set is **closed** and a value must be a hex colour, so a broken screen cannot be stored. A **tender is switched off, never deleted**, because `sale_payments.payment_method_id` points at it and the receipt names it — the same hazard as DEC-35's tax rule — and the **last active tender cannot be switched off**, so the shop cannot lock itself out of its own till. The **read and the write are different rights**: the till reads the tenders on `sales.access`, the owner changes them on `settings.payment_settings`. |
 | 9 December 2026 | **Wave 8 closed the loop, and DEC-33's own remedy was retired with it.** With all eleven gaps closed, the `UnavailablePanel` and its `common.notAvailableInThisBuild` message were **deleted** from the frontend and from both locales — a panel that says "not available in this build" on a screen that **is** available is a lie in the opposite direction, and a message that outlives its condition is a message that is always wrong. DEC-33 was not revisited; it was **obeyed**: every gap panel was replaced by a real screen that reads the server's answer, and what remained was a rule for the *next* gap rather than a description of the last one. The section the rule lives in — `docs/api-contracts.md` §19 — survives as the **gap register**, now a table of what each area serves and which wave closed it, so a future gap has somewhere to be recorded and a reader of the past can see how each one was answered. |
+| 31 December 2026 | Offline-first architecture removed: service worker, IndexedDB, outbox, sync engine, device trust and provisional receipts were deleted; migration `0020_remove_offline` removes the offline tables, columns and permissions. DEC-1 and DEC-31 are marked removed; DEC-2 no longer gates an offline allowance; the permission catalogue is 63 keys in 13 groups. |
 | 9 December 2026 | **DEC-40 added, settled by the Wave 8 live probe.** The probe found two real defects that the contract could not have: the `stock_status=low` filter and the dashboard's low-stock count both **omitted** any medicine that had never been stocked, because the join to the stock totals was inner and a medicine with no stock row had no row to join to — the shop's most urgent alert named the fewest medicines. The join is now an **outer** join with the figures coalesced to zero, and the filter and the count read **one** definition, so the list and the number beside it cannot disagree. And `PATCH /api/v1/tax-rules/{id}` **silently dropped** a `code` the client had sent, answering `200 OK` while the immutable code stayed as it was — a success that quietly declines to do what was asked. The request schemas now **forbid unknown fields**, so the same request is refused with `422` and the client learns the truth. Both fixes carry regression tests, and the rule behind the second is DEC-33 seen from the other side: **the server's answer must be the answer.** |

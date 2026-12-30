@@ -9,7 +9,7 @@
  * "the reader may not see the notes at all" (DEC-9).
  */
 
-import { del, get, patch, post, upload } from "@/lib/offline/api";
+import { del, get, patch, post, upload } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDate,

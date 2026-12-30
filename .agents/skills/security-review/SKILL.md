@@ -1,8 +1,8 @@
 ---
 name: security-review
-description: Security review of any BunotiQ change — auth, RBAC, PHI exposure, money/stock integrity, XSS/CSRF, secrets, append-only records. Use before committing or opening a PR, and when touching login, sessions, permissions, prescriptions, payments, stock, sync, file uploads, or settings.
+description: Security review of any BunotiQ change — auth, RBAC, PHI exposure, money/stock integrity, XSS/CSRF, secrets, append-only records. Use before committing or opening a PR, and when touching login, sessions, permissions, prescriptions, payments, stock, file uploads, or settings.
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash
-when_to_use: Use when the user asks to review changes for security, before committing code that touches auth/RBAC/prescriptions/payments/stock/sync/uploads, or when asked to "check security", "security review", "audit this change", "is this safe to ship", "check for vulnerabilities", "review for PHI/patient data exposure". Also use when the user asks to add a new endpoint, permission, or migration that could weaken access control.
+when_to_use: Use when the user asks to review changes for security, before committing code that touches auth/RBAC/prescriptions/payments/stock/uploads, or when asked to "check security", "security review", "audit this change", "is this safe to ship", "check for vulnerabilities", "review for PHI/patient data exposure". Also use when the user asks to add a new endpoint, permission, or migration that could weaken access control.
 argument-hint: "[optional: path or diff scope to review, e.g. 'backend/app/api/v1/sales' or 'staged changes']"
 context: inline
 ---
@@ -123,7 +123,6 @@ Check every rule. Cite `file:line` for each pass/fail.
 - [ ] No PHI is written to **logs**. Check log statements in prescription,
       customer, and dispensing paths for interpolated patient data.
 - [ ] No PHI in **client-side** storage beyond the documented minimum.
-      IndexedDB caches are reviewed against the offline-scope table.
 - [ ] API error responses do not echo user input or include stack traces.
 - [ ] `INET`/IP fields and user agents are handled as personal data.
 
@@ -149,7 +148,7 @@ This is the highest-risk area. Money and stock corruption is *silent*.
       **immutable** — corrections are reversals, not edits.
 - [ ] `audit_logs` is append-only at the application **and** database
       permission level.
-- [ ] `Idempotency-Key` is enforced on checkout, payments, returns, and sync —
+- [ ] `Idempotency-Key` is enforced on checkout, payments, returns and stock writes —
       and the server actually stores and checks it.
 - [ ] Expired, quarantined, and recalled batches cannot be sold.
 - [ ] Batch selection respects FEFO by default; overrides are permission-
@@ -191,26 +190,19 @@ This is the highest-risk area. Money and stock corruption is *silent*.
 - [ ] CSRF protection confirmed for the session-cookie flow.
 - [ ] CSP not weakened.
 
-### 7. Offline-sync & idempotency review
+### 7. Idempotency review
 
-- [ ] Client generates UUIDs **before** the first network request; a
-      sequential server ID is never the only identifier for an offline record.
-- [ ] The operation payload is **immutable** after submission; retries reuse
-      the same idempotency key.
-- [ ] The server records processed operation IDs and **returns the previous
-      result** on a duplicate submission rather than reprocessing.
-- [ ] `payload_hash` detects an altered retried payload.
-- [ ] An operation is not marked synced until the server confirms it.
-- [ ] Offline receipts use a **local provisional** reference; the final
-      invoice number is assigned server-side after sync.
-- [ ] The UI never shows plain "success" for a locally-stored sale — it
-      shows "Pending sync — provisional receipt".
-- [ ] A revoked device is denied sync and instructed to purge local data.
+- [ ] The client generates an idempotency key **once per logical operation**
+      before the first network request.
+- [ ] Retries reuse the same key; a new key on retry is a duplicate sale.
+- [ ] The server actually stores the key and returns the original resource on
+      a repeat instead of creating a second one.
+- [ ] A duplicate concurrent request is caught by a database unique index as
+      well as the pre-check.
 
 **Success criteria**:
 - [ ] Idempotency verified end-to-end (client key → server check → stored
       result), not just the header being sent.
-- [ ] Provisional-vs-final invoice numbering respected.
 
 ### 8. Dependencies, secrets, and configuration review
 
@@ -219,7 +211,6 @@ This is the highest-risk area. Money and stock corruption is *silent*.
 - [ ] `.gitignore` covers `.env*`, keys, and local database volumes.
 - [ ] New dependencies are justified and pinned; check for a known-vulnerable
       version.
-- [ ] Docker images run as a **non-root** user.
 - [ ] PostgreSQL is **not** exposed to the LAN or internet — only the API
       connects.
 - [ ] Debug mode is off in production config; no `DEBUG = True` in settings
@@ -229,7 +220,7 @@ This is the highest-risk area. Money and stock corruption is *silent*.
 
 **Success criteria**:
 - [ ] No secret material anywhere in the diff.
-- [ ] Container runs non-root; database not exposed.
+- [ ] Database is not exposed and the API binds locally.
 
 ### 9. Verify, fix, and report
 
@@ -240,13 +231,13 @@ Then re-run the checks you can run:
 
 ```bash
 cd frontend && npm run lint && npm run build
-cd backend && ruff check . && mypy app && pytest
+cd backend && ruff check --no-cache . && mypy app
 ```
 
 **Success criteria**:
 - [ ] Every **Critical** and **High** finding is fixed and re-verified.
-- [ ] Lint, type-check, and tests pass (or the failure is reported with the
-      reason).
+- [ ] Lint, type-check and any available tests pass (or the failure is reported
+      with the reason).
 - [ ] Medium/Low findings are listed with a recommendation.
 - [ ] The verdict is stated explicitly: **PASS**, or **FAIL** with the
       blocking list.

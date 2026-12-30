@@ -165,7 +165,6 @@ async def build_receipt(
         sale_number=sale.sale_number,
         status=sale.status,
         payment_status=sale.payment_status,
-        source=sale.source,
         is_reprint=is_reprint,
         currency_code=sale.currency_code,
         currency_symbol=settings.currency_symbol,

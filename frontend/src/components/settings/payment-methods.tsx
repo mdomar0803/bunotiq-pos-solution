@@ -38,7 +38,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { ToggleSwitch } from "@/components/ui/toggle-switch";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { setPaymentMethodActive } from "@/lib/api/sales";
 import type { PaymentMethod } from "@/lib/api/sales";
 

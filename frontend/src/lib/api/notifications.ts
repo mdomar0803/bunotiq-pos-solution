@@ -28,7 +28,7 @@
  * endpoints take no member id: the row written is the caller's own.
  */
 
-import { get, patch, post } from "@/lib/offline/api";
+import { get, patch, post } from "@/lib/api/client";
 import type { DataResponse, IsoDateTime } from "@/lib/api/types";
 
 /**

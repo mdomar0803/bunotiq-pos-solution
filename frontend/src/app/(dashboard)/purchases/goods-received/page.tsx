@@ -30,7 +30,7 @@ import { IconStatCard } from "@/components/purchases/icon-stat-card";
 import { goodsReceiptTones } from "@/components/purchases/status-tone";
 import { CreateGrnModal } from "@/components/purchases/create-grn-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   listGoodsReceipts,

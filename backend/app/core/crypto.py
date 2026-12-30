@@ -5,7 +5,7 @@ Three different jobs, three different primitives:
 - **Session tokens** are random values shown to the client once and stored
   only as a SHA-256 hash. The server compares hashes, so a database dump
   does not hand over live sessions.
-- **Device credentials and reset tokens** are also random values, stored as
+- **Session and reset tokens** are also random values, stored as
   hashes for the same reason: the server only ever needs to compare them.
 - **The TOTP secret** is the opposite — the server must be able to *read* it
   back to generate and verify codes, so it is encrypted (sealed) rather than
@@ -39,7 +39,7 @@ _KDF_ITERATIONS = 480_000
 #: alone.
 _KDF_SALT = b"bunotiq-pos-api-v1"
 
-#: The number of random bytes behind a session or device token. 32 bytes is
+#: The number of random bytes behind a session token. 32 bytes is
 #: 256 bits of entropy, which is not guessable.
 _TOKEN_BYTES = 32
 
@@ -66,7 +66,7 @@ def hash_token(token: str) -> str:
 
 
 def hash_secret(value: str) -> str:
-    """The SHA-256 hex digest of a device credential or reset token.
+    """The SHA-256 hex digest of a session or reset token.
 
     Same reasoning as `hash_token` — high-entropy input, compared by hash.
     """

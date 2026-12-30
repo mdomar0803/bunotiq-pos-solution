@@ -9,16 +9,12 @@ against it by a test (DEC-34).
 `prescriptions.clinical_notes.view`, `audit_logs.view`. The group is the first
 dotted segment, so `group_key` is always derivable from `permission_key`.
 
-The catalogue is **70 permissions in 15 groups** (spec §6): 41 that already
+The catalogue is **63 permissions in 13 groups** (spec §6): 41 that already
 existed, 6 for Prescriptions, 14 that were missing entirely,
-`sales.batch.override`, added in Phase 4 for DEC-5, the four `sync.*`
-keys added in Phase 5 for the offline group, the `audit_logs.verify` key
-added in Phase 8 for the hash chain, and `devices.view` and
-`settings.view_roles` added in Phase 8's security review so that reading
-the terminal list and reading the role catalogue are rights in their own
-right rather than a side effect of approving or changing something. The
-earlier "8 groups" figure in the docs was arithmetically impossible — the
-keys span 15 distinct first segments — and has been corrected.
+`sales.batch.override`, added in Phase 4 for DEC-5, the `audit_logs.verify`
+key added in Phase 8 for the hash chain, and `settings.view_roles` added
+in Phase 8's security review so that reading the role catalogue is a right
+in its own right rather than a side effect of changing something.
 
 `notifications.view` was added in Phase 9's Wave 6 for the same reason:
 the inbox is **per person**, so reading your own alerts is a right in its
@@ -401,39 +397,7 @@ _PRESCRIPTIONS: tuple[PermissionSpec, ...] = (
     ),
 )
 
-# --- Sync (4) ------------------------------------------------------------------
-#
-# The offline group. `sync.push` and `sync.pull` are what a terminal needs
-# to trade while disconnected; `sync.view_conflicts` and
-# `sync.resolve_conflicts` are what a **manager** needs, because a conflict
-# is never auto-resolved — a human decides (spec §8).
-
-_SYNC: tuple[PermissionSpec, ...] = (
-    _spec(
-        "sync.push",
-        "Push Sync Operations",
-        "Submit locally-recorded offline operations to the server.",
-    ),
-    _spec(
-        "sync.pull",
-        "Pull Sync Changes",
-        "Download catalogue, stock and reference changes for offline use.",
-    ),
-    _spec(
-        "sync.view_conflicts",
-        "View Sync Conflicts",
-        "Review operations that the server refused and need a human decision.",
-        sensitive=True,
-    ),
-    _spec(
-        "sync.resolve_conflicts",
-        "Resolve Sync Conflicts",
-        "Decide what happens to a refused or conflicting offline operation.",
-        sensitive=True,
-    ),
-)
-
-# --- The remaining groups (6) ------------------------------------------------
+# --- The remaining groups (5) ------------------------------------------------
 
 _MISC: tuple[PermissionSpec, ...] = (
     _spec("dashboard.view", "View Dashboard", "See the aggregated dashboard."),
@@ -454,24 +418,6 @@ _MISC: tuple[PermissionSpec, ...] = (
         "stock.count",
         "Stock Count",
         "Run and post a physical stock count.",
-        sensitive=True,
-    ),
-    _spec(
-        "devices.view",
-        "View Devices",
-        "Read the list of registered terminals and their status.",
-        sensitive=True,
-    ),
-    _spec(
-        "devices.approve",
-        "Approve Devices",
-        "Approve a registered terminal and let it operate.",
-        sensitive=True,
-    ),
-    _spec(
-        "devices.revoke",
-        "Revoke Devices",
-        "Revoke a registered terminal.",
         sensitive=True,
     ),
     _spec(
@@ -509,14 +455,13 @@ PERMISSION_SPECS: tuple[PermissionSpec, ...] = (
     *_REPORTS,
     *_SETTINGS,
     *_PRESCRIPTIONS,
-    *_SYNC,
     *_MISC,
 )
 
 #: The permission keys, for membership tests.
 PERMISSION_KEYS: frozenset[str] = frozenset(spec.key for spec in PERMISSION_SPECS)
 
-#: The 14 permission groups, in catalogue order.
+#: The 13 permission groups, in catalogue order.
 PERMISSION_GROUP_KEYS: tuple[str, ...] = tuple(
     dict.fromkeys(spec.group_key for spec in PERMISSION_SPECS)
 )
@@ -589,9 +534,6 @@ PHARMACIST_PERMISSIONS: tuple[str, ...] = _permissions(
     "prescriptions.clinical_notes.view",
     "prescriptions.attach",
     "prescriptions.print",
-    "sync.push",
-    "sync.pull",
-    "sync.view_conflicts",
     # The inbox is **per person**, so every member who has one needs
     # to be able to read it. Reading your own alerts is not an
     # administrative act — it is part of doing the job.
@@ -613,8 +555,6 @@ CASHIER_PERMISSIONS: tuple[str, ...] = _permissions(
     "finance.record_payments",
     "stock.view",
     "prescriptions.view",
-    "sync.push",
-    "sync.pull",
     "notifications.view",
 )
 
@@ -639,7 +579,6 @@ INVENTORY_CLERK_PERMISSIONS: tuple[str, ...] = _permissions(
     "purchases.manage_suppliers",
     "reports.inventory_reports",
     "reports.expiry.view",
-    "sync.pull",
     "notifications.view",
 )
 
@@ -681,15 +620,6 @@ MANAGER_PERMISSIONS: tuple[str, ...] = _permissions(
     # changing a role's permissions is not.
     "settings.view_roles",
     "prescriptions.view",
-    "sync.push",
-    "sync.pull",
-    "sync.view_conflicts",
-    "sync.resolve_conflicts",
-    # The Manager supervises the shop's terminals. Reading which
-    # terminals exist and whether they are approved is part of that;
-    # approving and revoking them is not — that stays with the
-    # Administrator, who owns the access decisions.
-    "devices.view",
     # The Manager supervises the shop's records, and verifying the audit
     # chain is part of that. Rebuilding it is a Manager-and-Administrator
     # action because it rewrites the evidence's own hashes.

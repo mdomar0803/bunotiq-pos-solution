@@ -23,7 +23,7 @@ own** inbox and mark things read or dismissed — alongside the existing
 configuring what the shop is told is the owner's call.
 
 **The seed is idempotent and validated**, exactly as `0002`, `0006`,
-`0007`, `0011` and `0013` were: the key must exist in the catalogue or
+`0011` and `0013` were: the key must exist in the catalogue or
 the migration raises, and every write is an upsert. The grants follow
 `ROLE_SEEDS`, so a role that holds the key in the catalogue holds it in
 the database afterwards.

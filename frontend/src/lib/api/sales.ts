@@ -12,7 +12,7 @@
  * The POS calls it on every cart change and renders the answer.
  */
 
-import { get, patch, post } from "@/lib/offline/api";
+import { get, patch, post } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDateTime,
@@ -162,7 +162,6 @@ export type Sale = {
   sale_number: string;
   status: string;
   payment_status: string;
-  source: string;
   customer: (ReferenceRef & { customer_code: string }) | null;
   location: ReferenceRef;
   cash_register_session_id: string | null;
@@ -187,7 +186,6 @@ export type SaleListItem = {
   sale_number: string;
   status: string;
   payment_status: string;
-  source: string;
   customer_name: string | null;
   customer_id: string | null;
   location_id: string;
@@ -282,7 +280,6 @@ export type SaleReceipt = {
   sale_number: string;
   status: string;
   payment_status: string;
-  source: string;
   /** Whether this is a **reprint**. */
   is_reprint: boolean;
   currency_code: string;
@@ -399,8 +396,6 @@ export function listSales(query?: {
   from?: string;
   /** The business date the sale ended on, `YYYY-MM-DD`. Inclusive. */
   to?: string;
-  /** Where the sale came from: `online` or `offline`. */
-  source?: string;
   /** Free text over the **sale number**. */
   search?: string;
   /** `created_at` (the default), `grand_total` or `sale_number`. */

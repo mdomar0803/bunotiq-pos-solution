@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PackageX, Pill } from "lucide-react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

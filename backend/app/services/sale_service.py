@@ -65,8 +65,6 @@ from app.models.sales import (
     PAYMENT_STATUS_PAID,
     PAYMENT_STATUS_PARTIAL,
     PAYMENT_STATUS_UNPAID,
-    SOURCE_OFFLINE,
-    SOURCE_ONLINE,
     STATUS_POSTED,
     Sale,
 )
@@ -107,9 +105,6 @@ AUDIT_ACTION_BATCH_OVERRIDE = "batch.override"
 
 #: The audit action written when a manual discount is applied (DEC-6).
 AUDIT_ACTION_SALE_DISCOUNT = "sale.discount.applied"
-
-#: The status vocabulary of `sales.source`.
-_SOURCES = (SOURCE_ONLINE, SOURCE_OFFLINE)
 
 
 def _now() -> datetime:
@@ -1067,26 +1062,15 @@ async def _find_existing_sale(
     session: AsyncSession,
     *,
     idempotency_key: str | None,
-    local_sale_id: uuid.UUID | None,
 ) -> Sale | None:
     """The sale an earlier attempt already wrote, if any.
 
-    Three guards, checked in turn: the checkout key, the offline client's
-    UUID and — because the invoice number is unique — the number itself.
+    The checkout key identifies the logical operation.
     """
     if idempotency_key is not None:
         existing = (
             await session.execute(
                 select(Sale).where(Sale.idempotency_key == idempotency_key)
-            )
-        ).scalar_one_or_none()
-        if existing is not None:
-            return existing
-
-    if local_sale_id is not None:
-        existing = (
-            await session.execute(
-                select(Sale).where(Sale.local_sale_id == local_sale_id)
             )
         ).scalar_one_or_none()
         if existing is not None:
@@ -1141,17 +1125,9 @@ async def post_sale(
     existing = await _find_existing_sale(
         session,
         idempotency_key=idempotency_key,
-        local_sale_id=request.local_sale_id,
     )
     if existing is not None:
         return existing, True
-
-    if request.source not in _SOURCES:
-        raise ApiError(
-            "validation.failed",
-            "The sale source is not valid.",
-            params={"source": request.source},
-        )
 
     context = await _resolve_context(
         session,
@@ -1333,7 +1309,6 @@ async def post_sale(
 
     sale = Sale(
         sale_number=sale_number,
-        local_sale_id=request.local_sale_id,
         customer_id=context.customer.id if context.customer else None,
         location_id=context.location_id,
         cash_register_session_id=(
@@ -1341,13 +1316,6 @@ async def post_sale(
         ),
         status=STATUS_POSTED,
         payment_status=_payment_status(paid_amount, cart.grand_total),
-        source=request.source,
-        device_id=request.device_id,
-        client_created_at=(
-            _parse_client_timestamp(request.client_created_at)
-            if request.client_created_at
-            else None
-        ),
         subtotal=cart.subtotal,
         line_discount_total=cart.line_discount_total,
         invoice_discount_amount=cart.invoice_discount_amount,
@@ -1428,7 +1396,6 @@ async def post_sale(
             reference_number=sale.sale_number,
             occurred_at=_now(),
             actor_id=actor_id,
-            device_id=request.device_id,
             idempotency_key=(
                 f"{idempotency_key}:{allocation.batch_id}" if idempotency_key else None
             ),
@@ -1545,13 +1512,11 @@ async def post_sale(
         await session.flush()
     except IntegrityError as exc:
         # A concurrent duplicate: the unique index on the idempotency key
-        # or the local sale id caught it. The loser of the race returns the
-        # winner's sale.
+        # caught it. The loser of the race returns the winner's sale.
         await session.rollback()
         existing = await _find_existing_sale(
             session,
             idempotency_key=idempotency_key,
-            local_sale_id=request.local_sale_id,
         )
         if existing is not None:
             return existing, True
@@ -1611,26 +1576,6 @@ async def _audit_manual_discounts(
                 "discount_amount": pricing_service.money_str(amount),
             },
         )
-
-
-def _parse_client_timestamp(value: str) -> datetime:
-    """The client's creation timestamp, parsed.
-
-    The clock is the **client's**, and it is only recorded — it never
-    decides anything. An unparseable timestamp is a validation failure.
-    """
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ApiError(
-            "validation.failed",
-            "The client timestamp could not be read.",
-            params={"client_created_at": value},
-        ) from exc
-
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed
 
 
 async def _manufacturer_name(

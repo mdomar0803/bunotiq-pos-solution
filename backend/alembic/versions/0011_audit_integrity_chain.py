@@ -6,7 +6,7 @@ skill §5 both say that posted `sales` and `sale_payments` are **immutable**
 and that `audit_logs` is append-only at the application **and** the
 database permission level. What was true before this migration:
 
-- `audit_logs`, `security_events`, `sync_operations`, `stock_movements`,
+- `audit_logs`, `security_events`, `stock_movements`,
   `customer_transactions`, `dispensings` and `dispensing_items` carried the
   `bunotiq_append_only()` trigger.
 - `sales` and `sale_payments` carried **no trigger at all**. A posted
@@ -437,7 +437,6 @@ def _install_audit_hash_chain() -> None:
                 || '|' || COALESCE(NEW.before_data::text, '')
                 || '|' || COALESCE(NEW.after_data::text, '')
                 || '|' || COALESCE(NEW.reason, '')
-                || '|' || COALESCE(NEW.device_id::text, '')
                 || '|' || COALESCE(NEW.correlation_id, '')
                 || '|' || COALESCE(NEW.ip_address::text, '')
                 || '|' || to_char(
@@ -502,7 +501,6 @@ def _install_audit_hash_chain() -> None:
                 || '|' || COALESCE(NEW.before_data::text, '')
                 || '|' || COALESCE(NEW.after_data::text, '')
                 || '|' || COALESCE(NEW.reason, '')
-                || '|' || COALESCE(NEW.device_id::text, '')
                 || '|' || COALESCE(NEW.correlation_id, '')
                 || '|' || COALESCE(NEW.ip_address::text, '')
                 || '|' || to_char(
@@ -549,7 +547,7 @@ def _install_audit_hash_chain() -> None:
         BEGIN
             FOR rec IN
                 SELECT id, actor_id, actor_role, action, entity_type, entity_id,
-                       before_data, after_data, reason, device_id,
+                       before_data, after_data, reason,
                        correlation_id, ip_address, occurred_at
                 FROM audit_logs
                 ORDER BY occurred_at, id
@@ -565,7 +563,6 @@ def _install_audit_hash_chain() -> None:
                     || '|' || COALESCE(rec.before_data::text, '')
                     || '|' || COALESCE(rec.after_data::text, '')
                     || '|' || COALESCE(rec.reason, '')
-                    || '|' || COALESCE(rec.device_id::text, '')
                     || '|' || COALESCE(rec.correlation_id, '')
                     || '|' || COALESCE(rec.ip_address::text, '')
                     || '|' || to_char(

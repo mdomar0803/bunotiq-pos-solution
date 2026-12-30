@@ -3,6 +3,9 @@
 **For:** the technician installing the pilot, and the owner of the pilot
 pharmacy.
 
+**Updated:** 31 December 2026 — the application is online-only; there is no
+service worker, offline sale queue, device registration or sync screen.
+
 **Scope:** the first real pharmacy. Not the installation — that is
 `docs/installation-guide.md` — but the **week** in which a real shop
 starts taking real money on a system that has never done so before.
@@ -36,7 +39,7 @@ does not match the shelf.
 | **The money** | Does the day's takings add up against the drawer, and against the bank | Cash is what the shop is judged on |
 | **The backup** | Does the nightly generation appear, and does the drill pass | The only thing that makes the rest survivable |
 | **The printer** | Does a receipt come out, on the right paper, with the right number | A receipt is the customer's proof |
-| **The network** | Does the till keep working when the network does not | The network will go down. It always does |
+| **The network** | Does the shop switch to paper safely when the network goes down, and resume without duplicate sales | The network will go down. It always does |
 
 ### What the pilot is **not**
 
@@ -44,8 +47,8 @@ does not match the shelf.
   the finance screens are read-only in the pilot; nobody's job depends
   on them yet.
 - It is **not** a multi-terminal test. DEC-2 is provisional at **one**
-  terminal. A second terminal is a Phase 9 conversation, and adding one
-  during the pilot changes the variable under test.
+  terminal. Adding another terminal during the pilot changes the variable
+  under test.
 - It is **not** a performance test. One till does not need a benchmark.
 - It is **not** a place to try new things. Nothing is changed in the
   configuration during the pilot week without the owner's agreement.
@@ -179,16 +182,16 @@ The catalogue is the shop's own medicines, with:
 > **One account per person, always.** The till records who rang up each
 > sale. A shared login makes that record worthless.
 
-### 3.6 The terminal is registered
+### 3.6 The terminal browser is prepared
 
-The terminal is registered, approved, and **allowed offline** — see
-`docs/installation-guide.md` §6. The device key is written down and
-kept somewhere safe.
+The terminal browser is up to date, the printer is installed, and the
+application is reachable. There is **no device registration, approval or
+offline permission** in the online-only application.
 
-> **Offline selling is on for the pilot.** A pharmacy's network goes
-> down, and a till that stops selling when the network does is a till
-> the shop cannot use. The offline path is the reason the terminal is
-> registered at all.
+> **The application is online-only.** If the network is down, the till shows
+> a retryable error and the shop switches to paper until the connection
+> returns. Confirm the browser and network path are reliable before the
+> pilot week.
 
 ### 3.7 The rehearsal
 
@@ -200,9 +203,9 @@ On the shop's own hardware, with the shop's own printer:
 - [ ] The invoice number appears in the invoice list.
 - [ ] The sale is **voided**, and the void shows in the audit trail with
       the name on it.
-- [ ] The network cable is pulled, a sale is made, and the receipt says
-      **"Pending sync — provisional receipt"**. The network is restored
-      and the pending count falls to zero.
+- [ ] The network cable is pulled: a sale attempt shows a retryable error
+      and no receipt or sale is recorded. The network is restored and the
+      next attempt succeeds once.
 
 ### 3.8 The people are told
 
@@ -210,11 +213,12 @@ The staff guide is read, not handed over. Fifteen minutes with the
 staff, on the shop's own till, covering:
 
 - opening and closing the register (§2.1, §6.1),
-- what a **provisional receipt** is (§2.6),
+- what a completed receipt looks like (§2.6),
 - raising and sending a **quotation** (§2.7),
 - counting a shelf and **posting the count** (§4.4),
 - **dispatching** and **receiving** a transfer (§4.5),
-- what to do when the network is down (§5),
+- what to do when the network is down (§5): switch to paper, do not retry
+  blindly, and record the sale once the connection returns,
 - and who to ask (§12).
 
 > **Tell them what to do when it goes wrong, before it goes wrong.**
@@ -227,14 +231,12 @@ staff, on the shop's own till, covering:
 
 ### 4.1 Before the shop opens
 
-```bash
-docker compose -f infra/compose.yaml ps
-```
-
-Four services, all `healthy`.
+Check the API and schema:
 
 ```bash
-docker compose -f infra/compose.yaml exec api python -m app.cli verify-backup
+curl http://127.0.0.1:8000/api/v1/health
+curl http://127.0.0.1:8000/api/v1/readiness
+cd backend && python -m app.cli verify-backup
 ```
 
 The newest generation opens.
@@ -299,9 +301,9 @@ difference is **adjusted** — with a reason — not edited.
 match the system's figure. Every discrepancy, on every day, is
 recorded. The point is to find the pattern while it is small.
 
-**The sync.** A pending count that does not fall to zero within a few
-minutes of the network returning is a problem to escalate, not to
-ignore.
+**Network failures.** When the connection drops the till shows a retryable
+error and the shop switches to paper. Record any outage and check that no
+paper sale is entered twice when the connection returns.
 
 **The prescriptions.** Are staff writing them, dispensing them, and
 attaching the scanned scripts? Is the clinical note visible to the
@@ -325,7 +327,7 @@ counter — not the manager:
 
 - [ ] Every complaint, with its time.
 - [ ] The day's cash difference (should be zero; record it if not).
-- [ ] The sync pending count at close, each day.
+- [ ] Any network outage, and the paper sales re-entered after it.
 - [ ] Any stock difference found.
 - [ ] The staff answers, in their own words.
 
@@ -383,10 +385,9 @@ The sign-off is written down and kept with the shop's records:
 
 ### 7.1 During the pilot week
 
-**The shop cannot trade.** Switch to paper. The system's offline mode
-keeps the till working, but a POS that has never run before, on the
-pilot's first week, with money on the counter — paper is the safer
-answer on day one. Do not debug in front of a queue of customers.
+**The shop cannot trade.** Switch to paper. The online-only system cannot
+record a sale while the API is unreachable, so paper is the safe answer
+during an outage. Do not debug in front of a queue of customers.
 
 **A sale looks wrong.** Do not edit it. Void it if it has not printed;
 if it has, make it a **return**, which is a new transaction. The record
@@ -412,7 +413,7 @@ worst possible time to discover that the backups have been failing.
 | The money does not add up | Owner **and** technician | Both, before the next trading day |
 | The audit trail does not verify | Technician | Do not rebuild it |
 | The backup is failing | Technician | Today |
-| A terminal is lost or stolen | Owner, then technician | Revoke it **immediately** — `docs/staff-guide.md` §8 |
+| A staff account or browser session is compromised | Owner, then technician | Disable the account or change the password; sessions are revoked |
 
 > **The owner is the decision-maker.** The technician diagnoses and
 > fixes; the owner decides whether the shop trades on the system
@@ -430,4 +431,8 @@ worst possible time to discover that the backups have been failing.
 | `docs/operations-runbook.md` | Day-to-day operations, and what to do when something breaks |
 | `docs/security-review.md` | The Phase 8 security review |
 | `docs/decisions.md` | The decisions, and the ones still provisional |
+| `docs/database-planning.md` | Schema planning |
+| `docs/data-dictionary.md` | Column definitions |
+| `docs/database-erd.html` | Entity relationships |
+| `docs/installation-guide.md` | Current-tree installation steps |
 | `docs/api-contracts.md` | The API the frontend is written against |

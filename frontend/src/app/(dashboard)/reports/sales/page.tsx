@@ -29,10 +29,10 @@ import {
   type ReportColumn,
 } from "@/components/reports/report-table";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { getReport, type CashierRow, type TopMedicineRow } from "@/lib/api/reports";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
 export default function SalesReportsPage() {
   const { t, locale } = useMessages();
@@ -73,7 +73,7 @@ export default function SalesReportsPage() {
       align: "right",
       cell: (medicine) => (
         <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
-          {formatNumber(medicine.quantity, locale)}
+          {formatQuantity(medicine.quantity, locale)}
         </span>
       ),
     },

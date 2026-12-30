@@ -27,6 +27,7 @@
 import { useState, type FormEvent } from "react";
 import {
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   KeyRound,
@@ -39,7 +40,7 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { Avatar } from "@/components/ui/avatar";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { changePassword } from "@/lib/api/auth";
 import {
@@ -184,10 +185,8 @@ function PersonalInformation({
    * The language is the one thing that must not be left to the server's
    * record alone.
    *
-   * The member's own language lives in the local store, so the screen
-   * renders in it **offline** with no server round-trip. Picking a
-   * language therefore changes the screen at once *and* tells the
-   * server, so the next sign-in opens in the same language.
+   * Picking a language changes the screen at once in the browser and
+   * tells the server, so the next sign-in opens in the same language.
    */
   function changeLanguage(next: Locale) {
     setLanguage(next);
@@ -254,17 +253,24 @@ function PersonalInformation({
 
           <label className="min-w-0">
             <span className={labelClassName}>{t("profile.language")}</span>
-            <select
-              value={language}
-              onChange={(event) => changeLanguage(event.target.value as Locale)}
-              className={`mt-2 ${inputClassName}`}
-            >
-              {LOCALES.map((item) => (
-                <option key={item} value={item}>
-                  {item === "en" ? t("profile.language.en") : t("profile.language.bn")}
-                </option>
-              ))}
-            </select>
+            <span className="relative mt-2 block">
+              <select
+                value={language}
+                onChange={(event) => changeLanguage(event.target.value as Locale)}
+                className={`${inputClassName} cursor-pointer appearance-none pr-9`}
+              >
+                {LOCALES.map((item) => (
+                  <option key={item} value={item}>
+                    {item === "en" ? t("profile.language.en") : t("profile.language.bn")}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute top-1/2 right-3 size-3.5 -translate-y-1/2 text-faint"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </span>
           </label>
         </div>
 

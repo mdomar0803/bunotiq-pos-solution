@@ -36,7 +36,7 @@ import { CustomerStat } from "@/components/customers/customer-stat";
 import { purchaseOrderTones } from "@/components/purchases/status-tone";
 import { CreatePurchaseOrderModal } from "@/components/purchases/create-purchase-order-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   approvePurchaseOrder,

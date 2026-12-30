@@ -36,7 +36,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Bell, X } from "lucide-react";
 import { useDismiss } from "@/hooks/use-dismiss";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import {
   getUnreadCount,
   listNotifications,

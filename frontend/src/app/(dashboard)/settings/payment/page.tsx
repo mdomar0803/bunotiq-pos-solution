@@ -27,7 +27,7 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState } from "@/components/ui/resource-state";
 import { useResource } from "@/hooks/use-resource";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { listPaymentMethods } from "@/lib/api/sales";
 import { fetchBankAccounts } from "@/lib/api/settings";
 import { PaymentMethods } from "@/components/settings/payment-methods";

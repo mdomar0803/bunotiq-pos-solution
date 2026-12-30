@@ -32,7 +32,7 @@ import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { TextField } from "@/components/settings/form-controls";
 import { ActionButton } from "@/components/ui/action-button";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction } from "@/hooks/use-resource";
 import { savePharmacyProfile } from "@/lib/api/pharmacy";
 import type {

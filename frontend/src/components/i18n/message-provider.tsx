@@ -10,16 +10,19 @@ import {
 } from "react";
 import {
   DEFAULT_LOCALE,
+  isLocale,
   translate,
   type Locale,
 } from "@/lib/i18n";
-import { getLocale, setLocale as persistLocale } from "@/lib/db/meta";
+
+/** The browser key used to remember the staff member's UI language. */
+const LOCALE_STORAGE_KEY = "bunotiq_locale";
 
 /**
  * The message catalogue, in React.
  *
- * The locale lives in `app_meta`, so an offline device renders in the
- * staff member's language with no network and no server round-trip.
+ * The active locale is kept in local browser storage so a reload does
+ * not fall back to the default language before the profile loads.
  */
 
 type MessageContextValue = {
@@ -34,29 +37,28 @@ const MessageContext = createContext<MessageContextValue | null>(null);
 export function MessageProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
 
-  // The locale is read from the local store on mount. It is read
-  // **after** the first paint, because IndexedDB does not exist during
-  // server rendering.
+  // The locale is read from browser storage after the first paint,
+  // because local storage does not exist during server rendering. The
+  // state update is deferred to a task so hydration settles first.
   useEffect(() => {
-    let cancelled = false;
-
-    void (async () => {
-      try {
-        const stored = await getLocale();
-        if (!cancelled) setLocaleState(stored);
-      } catch {
-        // The local store is unavailable — the default locale stands.
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+    try {
+      const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+      if (!isLocale(stored)) return;
+      const timer = window.setTimeout(() => setLocaleState(stored), 0);
+      return () => window.clearTimeout(timer);
+    } catch {
+      // Storage is unavailable — the default locale stands.
+      return;
+    }
   }, []);
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
-    void persistLocale(next).catch(() => {});
+    try {
+      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    } catch {
+      // Storage is unavailable — the in-memory locale still changes.
+    }
   }, []);
 
   const t = useCallback(

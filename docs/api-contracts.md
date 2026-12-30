@@ -1,14 +1,15 @@
 # BunotiQ Pharmacy POS — API Contracts
 
-**Version:** 1.2 · **Updated:** 8 December 2026
+**Version:** 1.3 · **Updated:** 31 December 2026
 
 The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–9. **201 endpoints** are live under
-`/api/v1`, covering the Access, Catalogue, Stock, Sales, Customers,
-Purchasing, Prescriptions, Finance, Reports, Devices, Sync and Audit groups.
+**Status:** implemented for Phases 1–9. The API is **online-only**; the
+Devices and Sync groups were removed with the offline-first architecture.
+Live endpoints cover Access, Catalogue, Stock, Sales, Customers, Purchasing,
+Prescriptions, Finance, Reports, Notifications, Settings and Audit.
 
 **Every area that was specified but not built is now built.** The last
 three — the **bank account details** (§12.4), the **appearance palette**
@@ -118,7 +119,7 @@ English fallback. The frontend renders `code` through the message catalogue
 to codes before leaving the API. Stack traces and raw ORM exceptions are never
 exposed.
 
-`details` is present only for multi-item failures (a cart, a batch of sync
+`details` is present only for multi-item failures (a cart, a request
 operations). Each entry carries the `line_index` or `operation_id` it belongs
 to.
 
@@ -128,7 +129,6 @@ to.
 |---|---|
 | `200` | Successful read or update |
 | `201` | Resource created |
-| `202` | Accepted for processing — the sync push |
 | `204` | Successful delete or a successful logout with no body |
 | `400` | Malformed request the schema cannot describe |
 | `401` | Not authenticated, or the session expired |
@@ -167,7 +167,6 @@ to.
 | `POST /api/v1/expenses` | `expenses.idempotency_key` |
 | `POST /api/v1/income` | `income_entries.idempotency_key` |
 | `POST /api/v1/prescriptions` | `prescriptions.idempotency_key` |
-| `POST /api/v1/sync/push` | `sync_operations.idempotency_key` |
 
 ### 1.7 Error code registry
 
@@ -303,19 +302,6 @@ renamed; a new code is added instead.
 |---|---|---|
 | `report.not_found` | 404 | The report kind is not one of the seven. A typo must not silently return the wrong numbers |
 
-**Device and sync**
-
-| Code | HTTP | Meaning |
-|---|---|---|
-| `device.not_found` | 404 | |
-| `device.not_approved` | 403 | The device is `pending` — not offline-eligible |
-| `device.revoked` | 403 | The device is revoked. The client must purge its local cache |
-| `device.offline_not_enabled` | 403 | The device is registered but offline is not enabled for it |
-| `sync.payload_hash_mismatch` | 409 | A retried operation's payload differs from the stored one — **a conflict, never auto-resolved** |
-| `sync.schema_version_unsupported` | 422 | The client's `schema_version` is newer than the server supports |
-| `sync.operation_unknown` | 422 | The `operation_type` is not recognised |
-| `sync.device_mismatch` | 403 | The operation was created on a different device, **or** the calling session is bound to a different device |
-
 **Generic**
 
 | Code | HTTP | Meaning |
@@ -330,27 +316,17 @@ renamed; a new code is added instead.
 ## 2. Authentication and access
 
 Permission keys are the catalogue in `backend/app/core/permissions.py`,
-seeded into the `permissions` table. The catalogue is **70 permissions in
-15 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
-reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4,
-devices 3, audit_logs 2, notifications 2, help 1 = 70), with dotted
-snake_case keys. The four `sync` permissions came with Phase 5:
-`sync.push`, `sync.pull`, `sync.view_conflicts` and `sync.resolve_conflicts`.
-The `audit_logs.verify` key came with Phase 8, which added the audit
-trail's hash chain and the endpoints that verify it. Phase 8's security
-review added `devices.view` and `settings.view_roles`, so that reading the
-terminal list and reading the role catalogue are rights in their own right
-rather than a side effect of approving or changing something.
-`notifications.view` came with Wave 6, which built the notification inbox:
-**reading your own inbox is a right of every role**, and
-`notifications.manage` stayed with the Administrator alone, because
-generating notifications for other people is not the same act as receiving
-them.
+seeded into the `permissions` table. The catalogue is **63 permissions in
+13 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
+reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2,
+notifications 2, help 1 = 63), with dotted snake_case keys. The `sync.*` and
+`devices.*` permissions were removed by migration `0020_remove_offline`
+with the offline-first architecture. The `audit_logs.verify` key belongs to
+the audit-trail hash chain; `notifications.view` belongs to the per-person
+inbox.
 
 The Python module is the **canonical** catalogue and the only source of
-truth. The `permissions` table is seeded from it by migration, and a test
-asserts that the **seeded table** agrees with it exactly — the key set, the
-group set and each role's grant set (DEC-34).
+truth. The `permissions` table is seeded from it by migration (DEC-34).
 
 The frontend does **not** carry a copy. It reads the catalogue at runtime
 from `GET /permissions`, and each role's own keys from
@@ -373,7 +349,6 @@ wrote, have both been removed.
 | prescriptions (6) | `prescriptions.view` `prescriptions.create` `prescriptions.dispense` `prescriptions.clinical_notes.view` `prescriptions.attach` `prescriptions.print` |
 | dashboard (1) | `dashboard.view` |
 | stock (4) | `stock.view` `stock.adjust` `stock.transfer` `stock.count` |
-| devices (3) | `devices.approve` `devices.revoke` `devices.view` |
 | audit_logs (2) | `audit_logs.view` `audit_logs.verify` |
 | notifications (2) | `notifications.view` `notifications.manage` |
 | help (1) | `help.view` |
@@ -381,15 +356,15 @@ wrote, have both been removed.
 ### 2.0.2 Key mapping
 
 Earlier drafts of this document named permissions in a camelCase style that
-the catalogue does not use. Those names map onto the canonical 70 as follows.
-The machine-readable table is `backend/app/core/permission_aliases.py`.
+the catalogue does not use. Those names map onto the canonical 63 as follows.
+The canonical catalogue in `backend/app/core/permissions.py` is the only
+source of truth; the old alias module has been removed.
 
 | Contract name (older draft) | Canonical key |
 |---|---|
 | `staff.view` · `staff.create` · `staff.edit` · `staff.disable` · `staff.resetPassword` · `staff.manageRoles` | `settings.manage_staff` |
 | `roles.view` | `settings.view_roles` |
 | `roles.create` · `roles.edit` · `roles.delete` · `roles.grantPermission` | `settings.manage_roles` |
-| `devices.approve` · `devices.revoke` · `devices.view` | unchanged |
 | `inventory.viewMedicines` | `inventory.view_medicines` |
 | `inventory.createMedicine` | `inventory.add_medicine` |
 | `inventory.editMedicine` | `inventory.edit_medicine` |
@@ -431,8 +406,6 @@ The machine-readable table is `backend/app/core/permission_aliases.py`.
 | `settings.editPharmacyProfile` · `settings.editBusinessSettings` · `settings.editTaxRules` · `settings.editSecuritySettings` · `settings.editNotificationSettings` | `settings.general_settings` |
 | `settings.editPaymentMethods` · `settings.viewPaymentMethods` | `settings.payment_settings` |
 | `settings.editInvoiceSettings` | `settings.invoice_settings` |
-| `settings.manageDevices` | `devices.approve` |
-| `settings.viewDevices` | `devices.view` |
 | `audit_logs.view` | unchanged |
 
 > `prescriptions.clinical_notes.view` is checked **separately** from
@@ -574,144 +547,13 @@ runtime, so this costs the browser nothing.
 (`role.permission_granted` / `role.permission_revoked`). A toggle takes effect
 on the **next request**, not after a re-login. A system role cannot be deleted.
 
-### 2.11 Devices
+### 2.11 Devices (removed)
 
-| Method | Path | Permission |
-|---|---|---|
-| `POST` | `/api/v1/devices` | `devices.approve` |
-| `GET` | `/api/v1/devices` | `devices.view` |
-| `GET` | `/api/v1/devices/{id}` | `devices.view` |
-| `POST` | `/api/v1/devices/{id}/approve` | `devices.approve` |
-| `POST` | `/api/v1/devices/{id}/revoke` | `devices.revoke` |
-| `POST` | `/api/v1/devices/revoke-bulk` | `devices.revoke` |
-| `POST` | `/api/v1/devices/{id}/rotate-key` | `devices.revoke` |
-| `POST` | `/api/v1/devices/{id}/offline` | `devices.approve` |
-
-The raw device key is returned **once**, in the registration response. Only
-its hash is stored. A device starts `pending` and must be approved before it
-may operate. A revoked device cannot be re-approved — it has to be registered
-again, so the revocation stays on the record.
-
-#### 2.11.1 `POST /api/v1/devices/{id}/revoke`
-
-**Permission:** `devices.revoke`
-
-**Body**
-
-| Field | Type | Notes |
-|---|---|---|
-| `reason` | string \| null | Optional. Recorded on the device |
-
-Revoking a device also revokes the **live staff sessions bound to it**, and
-turns its offline permission off. This is the whole point of revoking it: the
-terminal was lost, or stolen, or misplaced, and the person holding it must be
-locked out — not merely refused at the sync door. A revoked device that kept
-its sessions alive would still be a usable terminal.
-
-The sessions are **revoked, not deleted**. The row is the evidence that
-somebody was signed in on that terminal when it was pulled, and
-`revoked_reason` is set to `device_revoked` so that a reader of the trail can
-tell a device revocation apart from a password change. A session that was
-already revoked for another reason keeps its own reason.
-
-#### 2.11.2 `POST /api/v1/devices/revoke-bulk`
-
-**Permission:** `devices.revoke`
-
-**Body**
-
-| Field | Type | Notes |
-|---|---|---|
-| `device_ids` | uuid[] | 1–100 devices |
-| `reason` | string | **Required**, 8–500 characters |
-
-Revoke several terminals in one operation. This is for the case where
-revoking one terminal is not enough: a stolen till area, a shop being wound
-down, or a malware incident where every terminal has to be locked out before
-anyone thinks about the next step.
-
-Every device's live sessions are revoked with it.
-
-The reason is **required** here, unlike the single-device request. A bulk
-revocation kills several terminals at the same moment, and the reason is the
-only record of why.
-
-**Response**
-
-| Field | Type | Notes |
-|---|---|---|
-| `revoked_count` | int | How many devices were **newly** revoked |
-| `sessions_revoked` | int | How many staff sessions were killed with them |
-| `devices` | device[] | The devices that were revoked |
-
-A device that was **already** revoked is not counted as newly revoked, but
-its sessions are still swept — a device revoked in a hurry, before this
-operation existed, may still have live sessions on it.
-
-An unknown device id refuses the **whole** operation with `404 not_found`,
-naming the ids that were not found. Revoking half a list and failing on the
-rest is worse than refusing: the caller would not know what actually
-happened.
-
-#### 2.11.3 `POST /api/v1/devices/{id}/rotate-key`
-
-**Permission:** `devices.revoke`
-
-No body. Returns the device with a **new** `device_key`, exactly as the
-registration response does. The old key is dead the moment the response is
-written.
-
-This is the right operation when the **key** was exposed — a screenshot, a
-support call, a log — but the terminal itself is still legitimate. The device
-keeps its identity, its approval and its offline permission; only the
-credential changes.
-
-It is the **wrong** operation for a lost terminal, and the API refuses it for
-a revoked one with `403 device.revoked`. A lost terminal has to be revoked,
-because whoever holds it can still present the old key; rotating only
-invalidates the key the *server* knows, and the terminal would have to be
-re-keyed in person. Rotating the key also leaves the terminal's sessions
-alive, which is right for a legitimate terminal and wrong for a stolen one.
-
-#### 2.11.4 `POST /api/v1/devices/{id}/offline`
-
-**Permission:** `devices.approve`
-
-**Body**
-
-| Field | Type | Notes |
-|---|---|---|
-| `is_offline_enabled` | bool | |
-| `reason` | string \| null | Optional. Recorded in the audit trail |
-
-Turn offline trading on or off for one terminal.
-
-A device may only operate offline while it is **approved**; turning offline
-operation **on** for a pending device is `403 device.not_approved`. Turning it
-**off** is always allowed, on any device — stopping a terminal trading
-offline is never the wrong direction.
-
-Turning offline operation off does **not** revoke the device: the terminal
-stays online and usable, it just cannot trade while the connection is down.
-That is the difference between "this till should not take money offline" and
-"this till is gone".
-
-#### 2.11.5 The session-to-device binding
-
-The sync endpoints **bind the calling session to the device it is talking
-through**. The first sync through a terminal makes that session a session *of
-that terminal*, and it stays bound: a session that tries to sync through a
-second device is refused with `403 sync.device_mismatch`.
-
-The binding is what makes a revocation meaningful. Without it, a member signs
-in on a shop terminal, the terminal is later stolen, and the revocation sweeps
-the device's sessions — but the stolen terminal's sessions were never *its*
-sessions, so it swept nothing and the person holding the terminal stayed
-signed in.
-
-The binding is deliberately **not** re-bindable. A session that could wander
-to another terminal would let one stolen terminal's revocation be dodged by
-moving the session somewhere else.
+The device registration, approval, revocation and key-rotation endpoints were
+removed with the offline-first architecture. Migration `0020_remove_offline`
+drops the `devices` table, the `sync.*` and `devices.*` permissions and the
+`device_id` columns on shared tables. There is no device trust or device-bound
+session in the online-only application.
 
 ### 2.12 Audit trail
 
@@ -948,7 +790,7 @@ column the POS ignores today (F-32) is served here.
 The append-only ledger for a batch, newest first. Each movement carries
 `movement_type`, `quantity_delta`, `quantity_before`, `quantity_after`,
 `unit_cost_snapshot`, `reference_type`, `reference_id`, `reference_number`,
-`actor_id`, `device_id`, `occurred_at`.
+`actor_id`, `occurred_at`.
 
 ### 4.3 `POST /api/v1/stock-adjustments`
 
@@ -1200,13 +1042,9 @@ them at once.
 
 ```json
 {
-  "local_sale_id": "b2c3…uuid",
   "customer_id": null,
   "location_id": "…",
   "cash_register_session_id": "…",
-  "source": "online",
-  "device_id": null,
-  "client_created_at": null,
   "prescription_id": null,
   "customer_note": null,
   "invoice_discount_amount": "0.00",
@@ -1225,9 +1063,8 @@ them at once.
 `batch_id`, `quantity`, `unit_id`, the discount *intent*, the payment methods
 and the references are read. The server resolves everything else.
 
-`local_sale_id` carries the offline client's UUID and is `UNIQUE`. A repeat
-with the same `local_sale_id` returns the original sale with `200` — the
-primary duplicate guard for an offline sale.
+A repeat of the same `Idempotency-Key` returns the original sale with `200`;
+there is no offline identifier or client timestamp on the checkout.
 
 **Response `201`**
 
@@ -1238,7 +1075,6 @@ primary duplicate guard for an offline sale.
     "sale_number": "PH2601-0001",
     "status": "posted",
     "payment_status": "paid",
-    "source": "online",
     "customer": null,
     "location": { "id": "…", "name": "Main Store" },
     "cash_register_session_id": "…",
@@ -1313,7 +1149,7 @@ together.
 **Permission:** `sales.view`
 
 **Query:** `status`, `payment_status`, `customer_id`, `cashier_id`,
-`location_id`, `from` / `to` (business dates), `source`, `search` (sale
+`location_id`, `from` / `to` (business dates), `search` (sale
 number), `sort` (`created_at` default, `grand_total`, `sale_number`).
 
 ### 5.3a `GET /api/v1/sales/{id}/receipt`
@@ -1340,7 +1176,6 @@ the shop has to be able to tell the two apart (staff guide §9.2).
     "sale_number": "PH2601-0001",
     "status": "posted",
     "payment_status": "paid",
-    "source": "pos",
     "is_reprint": false,
     "currency_code": "BDT",
     "currency_symbol": "৳",
@@ -1889,7 +1724,7 @@ Upload accepts `multipart/form-data`. The bytes are stored **outside the web
 root** and served through the authorising endpoint, which **logs every
 access**. `file_name` is never used as a path. Maximum 10 MB.
 
-Attachments are **never cached offline**.
+Attachments are never stored in browser storage.
 
 ### 7.6 `POST /api/v1/prescriptions/{id}/print`
 
@@ -3101,190 +2936,13 @@ refused would be a lie about the till's configuration.
 
 ---
 
-## 13. Devices and sync
+## 13. Devices and sync (removed)
 
-### 13.1 `POST /api/v1/devices`
-
-**Permission:** `devices.approve`
-
-Registers a terminal. The client sends a device credential; the server stores
-**only its hash** in `device_key_hash`. The device is created with `status =
-'pending'` and `is_offline_enabled = false` — **registration alone does not
-make a device offline-eligible**.
-
-```json
-{
-  "device_name": "Till 01 — Front Counter",
-  "device_type": "pos",
-  "serial_number": null
-}
-```
-
-**Response `201`** returns the one-time device credential. It is shown once
-and never retrievable again.
-
-### 13.2 `GET /api/v1/devices` · `GET /api/v1/devices/{id}`
-
-**Permission:** `devices.approve` / `devices.view`
-
-Never returns `device_key_hash`.
-
-### 13.3 `POST /api/v1/devices/{id}/approve`
-
-**Permission:** `devices.approve`
-
-Sets `status = 'active'`, `approved_by`, `approved_at`. `is_offline_enabled`
-is set here — **owner or administrator approval is required before a device
-may operate offline**.
-
-### 13.4 `POST /api/v1/devices/{id}/revoke`
-
-**Permission:** `devices.revoke`
-
-Sets `status = 'revoked'`, `revoked_at`, `revoked_by`, `revocation_reason`.
-The device is **denied sync immediately** and instructed to purge its local
-cache. Revocation is audited.
-
-### 13.5 `POST /api/v1/sync/push`
-
-**Permission:** authenticated, on a **registered, active** device ·
-**`Idempotency-Key` required** · **Response `202`**
-
-**Request**
-
-```json
-{
-  "operations": [
-    {
-      "operation_id": "uuid",
-      "operation_type": "sale.create",
-      "schema_version": 1,
-      "client_created_at": "2026-12-05T09:15:00Z",
-      "idempotency_key": "uuid",
-      "payload_hash": "sha256:…",
-      "payload": { "local_sale_id": "uuid", "items": [], "payments": [] }
-    }
-  ]
-}
-```
-
-The batch is sent **in creation order**. Each operation is processed in **its
-own transaction** — one failure does not block the batch.
-
-**Response `202`**
-
-```json
-{
-  "data": {
-    "results": [
-      {
-        "operation_id": "uuid",
-        "result_status": "accepted",
-        "server_reference": { "sale_id": "…", "sale_number": "PH2601-0001" }
-      },
-      {
-        "operation_id": "uuid",
-        "result_status": "already_processed",
-        "server_reference": { "sale_id": "…", "sale_number": "PH2601-0001" }
-      },
-      {
-        "operation_id": "uuid",
-        "result_status": "conflict",
-        "error_code": "sync.payload_hash_mismatch",
-        "error_params": { "expected": "sha256:…", "received": "sha256:…" }
-      },
-      {
-        "operation_id": "uuid",
-        "result_status": "rejected",
-        "error_code": "stock.insufficient",
-        "error_params": { "requested": "10", "available": "4" }
-      }
-    ],
-    "accepted": 1, "already_processed": 1, "rejected": 1, "conflict": 1
-  }
-}
-```
-
-`result_status` ∈ `accepted` \| `already_processed` \| `rejected` \|
-`conflict`.
-
-- A **duplicate** returns `already_processed` with the **previous result** —
-  never a reprocessing.
-- An operation whose `payload_hash` differs from the stored one is a
-  **conflict**, never auto-resolved.
-- A revoked or unknown device is rejected at the door with `device.revoked`.
-
-### 13.6 `GET /api/v1/sync/pull`
-
-**Permission:** authenticated, on a registered active device
-
-**Query:** `cursor` (a composite cursor), `resource_type` (optional filter).
-
-Returns the changes **since the client's cursor**, per resource type —
-`medicines`, `batches`, `stock`, `customers`, `settings`, `permissions`. The
-response carries a `next_cursor` and the client records it **only after a
-successful apply**.
-
-Pull is **scoped by the caller's permissions** — a cashier's device never
-pulls clinical notes it may not read. `device_data_scopes.include_phi`
-defaults to `false` and is the enforcement point.
-
-### 13.7 `GET /api/v1/sync/status`
-
-**Permission:** `sync.pull` on a registered device
-
-The permission is the same right as a pull. A staff member who may not sync
-must not be able to ask what the sync was doing.
-
-```json
-{
-  "data": {
-    "device_id": "…",
-    "status": "active",
-    "is_offline_enabled": true,
-    "last_sync_at": "2026-12-05T09:10:00Z",
-    "pending_operations": 3,
-    "failed_operations": 1,
-    "conflicted_operations": 0,
-    "cursors": [
-      { "resource_type": "medicines", "last_version": 482, "last_pulled_at": "2026-12-05T09:10:00Z" }
-    ]
-  }
-}
-```
-
-### 13.8 `GET /api/v1/sync/conflicts`
-
-**Permission:** `sync.view_conflicts` · **Response `200`**
-
-The rejected and conflicted operations — the ones that need a **human**
-decision. A conflict is **never auto-resolved**, so it stays here until
-somebody acts on it.
-
-**Query:** `device_id` (optional) — narrows the list to one terminal.
-
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "device_id": "uuid",
-      "operation_id": "uuid",
-      "operation_type": "sale.create",
-      "result_status": "conflict",
-      "error_code": "sync.payload_hash_mismatch",
-      "error_params": { "expected": "sha256:…", "received": "sha256:…" },
-      "client_created_at": "2026-12-05T09:15:00Z",
-      "processed_at": "2026-12-05T09:15:02Z"
-    }
-  ]
-}
-```
-
-**Why reading and resolving are two permissions.** `sync.view_conflicts` is a
-supervisor's right; `sync.resolve_conflicts` is a stricter one, because
-resolving may **discard** an operation the server has already seen. A
-read-only reviewer must not be able to throw one away.
+This section documented the Phase 5 offline sync contract. The
+offline-first architecture has been removed: there are no devices, device
+keys, sync push/pull/status/conflicts endpoints, outbox operations or
+offline stock allowances. Migration `0020_remove_offline` drops the related
+tables, columns and permissions from existing databases.
 
 ---
 
@@ -3298,8 +2956,8 @@ read-only reviewer must not be able to throw one away.
 
 The audit trail is **append-only**. A row records `actor_id`, `actor_role`,
 `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `reason`,
-`ip_address`, `device_id`, `correlation_id`, `occurred_at`, and the two
-hash-chain columns `prev_hash` and `row_hash`.
+`ip_address`, `correlation_id`, `occurred_at`, and the two hash-chain
+columns `prev_hash` and `row_hash`.
 
 ### 14.1.1 `GET /api/v1/audit-logs/verify`
 
@@ -3392,10 +3050,10 @@ whether the database matches it.
 {
   "data": {
     "app_version": "1.0.0",
-    "schema_version": "0013_seed_view_permissions",
-    "expected_schema_version": "0013_seed_view_permissions",
+    "schema_version": "0020_remove_offline",
+    "expected_schema_version": "0020_remove_offline",
     "schema_matches": true,
-    "detail": "Schema 0013_seed_view_permissions matches this build."
+    "detail": "Schema 0020_remove_offline matches this build."
   }
 }
 ```
@@ -3422,55 +3080,27 @@ carry the connection string, the credential, or any dependency detail.
 
 ---
 
-## 15. Offline client contract
+## 15. Online client contract
 
-The client stores an operation in IndexedDB **before** any network attempt.
-This is the shape the server expects.
-
-```json
-{
-  "operation_id": "uuid",
-  "device_id": "uuid",
-  "operation_type": "sale.create",
-  "schema_version": 1,
-  "client_created_at": "2026-12-05T09:15:00Z",
-  "idempotency_key": "uuid",
-  "payload_hash": "sha256:…",
-  "payload": {
-    "local_sale_id": "uuid",
-    "customer_id": null,
-    "location_id": "uuid",
-    "items": [
-      { "medicine_id": "uuid", "batch_id": "uuid", "quantity": "10",
-        "unit_id": "uuid", "discount_percent": "0.0000" }
-    ],
-    "payments": [
-      { "payment_method_id": "uuid", "amount": "125.00" }
-    ]
-  },
-  "status": "pending"
-}
-```
+The frontend uses the shared typed client in `frontend/src/lib/api/client.ts`:
+every request carries the session cookie, mutating requests carry the
+double-submit CSRF token from the `bunotiq_csrf` cookie, and every mutation
+that supports retry carries an `Idempotency-Key`. The server stores the key
+and returns the original resource when the same key is repeated.
 
 | Rule | Where it is enforced |
 |---|---|
-| `operation_id` is generated **before** the first network request | Client |
-| `payload` is **immutable** after creation | Client; the server detects a violation through `payload_hash` |
-| `idempotency_key` is reused on **every** retry | Client; the server stores it `UNIQUE` |
-| The operation record is written **before** any network attempt | Client (`pending_operations` store) |
-| The server is the **deduplication point** | Server (`sync_operations.operation_id` unique) |
-| An operation is **never** marked synced until the server confirms it | Client (`status` moves to `synced` only on `accepted` / `already_processed`) |
+| A sale is reported complete only after the server confirms it | Frontend |
+| `idempotency_key` is reused on every retry of the same logical operation | Frontend; server stores it `UNIQUE` |
+| A network failure raises `network.unreachable` and the screen shows a retryable error | `frontend/src/lib/api/client.ts` |
+| The server is the deduplication point for every mutation | Server |
+| No local sale, provisional receipt, outbox or offline reference exists | Frontend |
 
-### 15.1 Provisional receipts
+### 15.1 Provisional receipts (removed)
 
-| State | The reference |
-|---|---|
-| Before sync | `local_sale_id` — the client's local reference |
-| After sync | `sale_number` — the server's final invoice number |
-| Both retained | The client keeps both, so the trail from provisional to final is auditable |
-
-The offline receipt is marked *"Pending sync — provisional receipt"*. **No
-offline path produces something that looks like a final invoice.**
+There are no provisional receipts. Every receipt is rendered from the
+server's `GET /api/v1/sales/{id}/receipt` response and carries the final
+server-minted invoice number.
 
 ---
 
@@ -3479,9 +3109,9 @@ offline path produces something that looks like a final invoice.**
 | Rule | Applies to |
 |---|---|
 | **The server is the sole authority** on price, discount, tax and totals | Every pricing endpoint. Client-sent values are ignored and recomputed, never compared |
-| **Exactly-once** | Every mutation. `UNIQUE` idempotency keys, `UNIQUE (local_sale_id)`, `sync_operations` returns the previous result on a duplicate |
+| **Exactly-once** | Every mutation. `UNIQUE` idempotency keys return the previous result on a duplicate |
 | **Immutable intent** | Every transaction line carries its snapshots — `unit_price`, `unit_cost_snapshot`, `tax_rate_snapshot`, `discount_percent`, and the medicine, batch and expiry names |
-| **No silent loss** | A failed sync operation stays visible in `sync_operations`. A conflict is routed to a manager and never auto-resolved |
+| **No silent loss** | A failed request is surfaced to staff with a retry action; the same idempotency key is reused on retry |
 | **Negative stock is impossible** | Every stock write. `CHECK (quantity_on_hand >= 0)` on `stock_levels` |
 | **Every sale line names a batch** | `sale_items.batch_id` is `NOT NULL` |
 | **Money is never edited** | Posted `sales`, `sale_payments`, `stock_movements`, `customer_transactions` and `audit_logs`. Corrections are reversals or new transactions |
@@ -3497,11 +3127,11 @@ offline path produces something that looks like a final invoice.**
 | Item | Why | Where it is decided |
 |---|---|---|
 | The exact tax rate | DEC-7's rate is provisional pending the pilot pharmacy. The **treatment** is settled: tax resolves from `tax_rules` server-side, and an empty table resolves to zero tax | `docs/decisions.md` |
-| The number of POS terminals | DEC-2 is provisional. It affects only the **size** of the DEC-1 allowance, not any endpoint shape | `docs/decisions.md` |
+| The number of POS terminals | DEC-2 is provisional; it no longer sizes an offline allowance | `docs/decisions.md` |
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | **Settled in Phase 6: one approver.** `purchase_orders.approved_by` is a single column, so a two-person rule would need a workflow table the schema does not have. The revisit trigger is recorded in `docs/decisions.md` | `docs/decisions.md` (Phase 6) |
 | Attachment storage | **Settled in Phase 6: the backend filesystem**, under a new `ATTACHMENT_ROOT`, in a per-prescription subdirectory, with a **generated** filename. The bytes are served only through `GET /attachments/{id}/content`, which requires `prescriptions.view` and writes an audit row on every access. `prescription_attachments.stored_path` is the seam if object storage is adopted later | `docs/decisions.md` (Phase 6) |
-| The final permission catalogue | 70 keys in 15 groups after the Phase 2 corrections, the Phase 4 batch override, the Phase 5 sync permissions, the Phase 8 audit-integrity and device-revocation permissions and Wave 6's `notifications.view` | Phase 2 (F-07) |
+| The final permission catalogue | 63 keys in 13 groups after the Phase 2 corrections, the Phase 4 batch override, Wave 6's `notifications.view`, and the removal of the `sync.*`/`devices.*` keys in migration `0020_remove_offline` | Phase 2 (F-07) |
 
 ---
 
@@ -3512,8 +3142,7 @@ page that calls an endpoint the server does not serve has only two honest
 outcomes: **say the endpoint is missing**, or **lie**. This project does
 the first, and it closed the gaps rather than describing them.
 
-**201 endpoints are live. Every area that was specified but not built is
-now built.** The table below records **what each area serves now** and
+**All implemented endpoints are live and every specified area is built.** The table below records **what each area serves now** and
 **which wave closed it**; the write-ups that follow it explain how each
 one behaves. The section survives: a future gap needs somewhere to be
 recorded, and this table is where a new row goes.
@@ -3908,22 +3537,11 @@ the shelf, not the summary — so `low` returns the **rows** of a low
 medicine.
 
 **One gap was a missing seed rather than a missing endpoint.** Phase 8's
-security review added two rights to the catalogue — `devices.view` and
-`settings.view_roles` — and both are **enforced** by live routers
-(`routers/devices.py` and `routers/roles.py`). But no migration ever
-wrote them into the `permissions` table, so the catalogue held 69 keys
-while the seeded table held 67. The guards resolve a permission by
-joining the member's grants through `permissions.id`, and a grant for a
-key that is not in the table cannot exist — so those two screens were
-reachable only by a member who was granted the key by some other route,
-and for everyone else the guard had no row to match. **The right was
-documented and unenforced.**
-
-Migration `0013_seed_view_permissions` seeds the two keys and the grants
-that follow from `ROLE_SEEDS`, and the test that used to compare the
-catalogue to a frontend mirror now compares it to the **seeded table** —
-the rows the guards actually read (DEC-34). The catalogue and the table
-now agree exactly: 70 keys, 15 groups, 184 grants.
+security review added rights to the catalogue and found some were not
+seeded into the `permissions` table. Migration
+`0013_seed_view_permissions` seeds `settings.view_roles` and its grants
+(the `devices.view` key was later removed by `0020_remove_offline`). The
+catalogue and the seeded table now agree: 63 keys in 13 groups.
 
 **Wave 6 hit the same seam a third time.** The contract named
 `notifications.view` for the inbox, but the catalogue held only
@@ -3944,9 +3562,9 @@ screen was rewritten to read the server's own answer. The panel that
 carried that message is **gone**: with the last gap closed in Wave 7,
 there is nothing left for it to say. `common.notAvailableInThisBuild`
 and `common.notAvailableInThisBuild.detail` were removed from **both**
-locales in Wave 8, so the two bundles stayed in step — a message that
-claims a screen does not exist on a screen that does is a lie, and
-`npm run check:messages` is what keeps that from happening quietly.
+locale in Wave 8, so the two bundles stayed in step — a message that
+claims a screen does not exist on a screen that does is a lie. The two
+bundles must continue to keep identical key sets.
 
 **What is deliberately not done.** No endpoint was faked, no response was
 mocked in the client, and no control was left on a page that does
@@ -3964,9 +3582,9 @@ The contract is settled. The work it feeds:
 2. ~~Rewrite `backend/app/config.py` — the JWT config becomes opaque
    server-side sessions, and the committed secret is regenerated.~~ **Done.**
 3. ~~Create the Phase 1 models: `number_sequences`, `locations`,
-   `business_settings`, `pharmacy_profile`, `audit_logs`.~~ **Done**, except
-   `audit_logs`: it foreign-keys `staff_members` and `devices`, so it moves to
-   Phase 2 with the tables it references rather than shipping without them.
+   `business_settings`, `pharmacy_profile`, `audit_logs`.~~ **Done** —
+   `audit_logs` moves to Phase 2 with `staff_members` (the old `devices`
+   reference was removed with the offline architecture).
 4. ~~**Import every new model in `backend/alembic/env.py`.**~~ **Done** —
    `alembic/env.py` imports `app.models`, and `alembic check` confirms the
    models and the migrations have not drifted.
@@ -3974,8 +3592,9 @@ The contract is settled. The work it feeds:
    **Done** — `0001_initial_schema`, hand-written to match the data
    dictionary exactly.
 6. ~~Prove the migration runs on a clean database **and** from the previous
-   schema version.~~ **Done** — upgrade, downgrade to base and upgrade again
-   are exercised in CI against a `postgres:16` service container.
+   schema version.~~ **Done** — the migration history includes
+   `0020_remove_offline` to upgrade existing databases to the online-only
+   schema.
 
 The endpoint order follows the roadmap in `docs/product-specifications.md` §13.
 **Phase 4 (the online POS slice) is the gate** — §5 is the contract that must

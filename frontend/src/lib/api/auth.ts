@@ -12,7 +12,7 @@
  * exist. The message is the server's, verbatim.
  */
 
-import { get, post } from "@/lib/offline/api";
+import { get, post } from "@/lib/api/client";
 import type { IsoDateTime } from "@/lib/api/types";
 
 /** Who the caller is, and what they may do. */

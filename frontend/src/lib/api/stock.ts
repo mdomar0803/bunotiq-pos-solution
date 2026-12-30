@@ -28,7 +28,7 @@
  * check.
  */
 
-import { get, post } from "@/lib/offline/api";
+import { get, post } from "@/lib/api/client";
 import type { DataResponse } from "@/lib/api/types";
 import { newIdempotencyKey } from "@/lib/api/purchasing";
 
@@ -89,7 +89,6 @@ export type StockMovement = {
   reference_number: string | null;
   occurred_at: string;
   actor_id: string | null;
-  device_id: string | null;
   notes: string | null;
 };
 

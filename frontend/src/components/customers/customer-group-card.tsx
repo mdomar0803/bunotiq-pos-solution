@@ -17,7 +17,7 @@ import { Percent, ShieldCheck, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { IconTile, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatDiscountPercent, formatCurrency } from "@/lib/format";
 import type { CustomerGroup } from "@/lib/api/customers";
 

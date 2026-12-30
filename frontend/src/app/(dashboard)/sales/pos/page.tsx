@@ -65,10 +65,10 @@ import {
   type MedicineTone,
 } from "@/components/sales/medicine-art";
 import { ReceiptPrintDialog } from "@/components/receipt/receipt-print-dialog";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useBusinessSettings } from "@/components/settings/business-settings-provider";
 import { useResource } from "@/hooks/use-resource";
-import { ApiError } from "@/lib/offline/api";
+import { ApiError } from "@/lib/api/client";
 import {
   createSale,
   listPaymentMethods,

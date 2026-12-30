@@ -554,7 +554,6 @@ def upgrade() -> None:
     op.create_table(
         "sales",
         sa.Column("sale_number", sa.String(length=30), nullable=False),
-        sa.Column("local_sale_id", sa.UUID(), nullable=True),
         sa.Column("customer_id", sa.UUID(), nullable=True),
         sa.Column("location_id", sa.UUID(), nullable=False),
         sa.Column("cash_register_session_id", sa.UUID(), nullable=True),
@@ -567,11 +566,6 @@ def upgrade() -> None:
             server_default="unpaid",
             nullable=False,
         ),
-        sa.Column(
-            "source", sa.String(length=10), server_default="online", nullable=False
-        ),
-        sa.Column("device_id", sa.UUID(), nullable=True),
-        sa.Column("client_created_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "subtotal",
             sa.Numeric(precision=14, scale=2),
@@ -656,9 +650,6 @@ def upgrade() -> None:
             name=op.f("ck_sales_payment_status"),
         ),
         sa.CheckConstraint(
-            "source IN ('online','offline')", name=op.f("ck_sales_source")
-        ),
-        sa.CheckConstraint(
             "status IN ('pending','posted','partially_returned','returned','voided')",
             name=op.f("ck_sales_status"),
         ),
@@ -680,12 +671,6 @@ def upgrade() -> None:
             ["customer_id"],
             ["customers.id"],
             name=op.f("fk_sales_customer_id_customers"),
-            ondelete="SET NULL",
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_sales_device_id_devices"),
             ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
@@ -718,13 +703,6 @@ def upgrade() -> None:
         ["idempotency_key"],
         unique=True,
         postgresql_where=sa.text("idempotency_key IS NOT NULL"),
-    )
-    op.create_index(
-        "uq_sales_one_local_sale_id",
-        "sales",
-        ["local_sale_id"],
-        unique=True,
-        postgresql_where=sa.text("local_sale_id IS NOT NULL"),
     )
     op.create_index("uq_sales_sale_number", "sales", ["sale_number"], unique=True)
     op.create_table(
@@ -1189,11 +1167,6 @@ def downgrade() -> None:
     op.drop_index("ix_sale_items_batch_id", table_name="sale_items")
     op.drop_table("sale_items")
     op.drop_index("uq_sales_sale_number", table_name="sales")
-    op.drop_index(
-        "uq_sales_one_local_sale_id",
-        table_name="sales",
-        postgresql_where=sa.text("local_sale_id IS NOT NULL"),
-    )
     op.drop_index(
         "uq_sales_one_idempotency_key",
         table_name="sales",

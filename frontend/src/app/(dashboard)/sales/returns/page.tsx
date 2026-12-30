@@ -26,7 +26,7 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { CustomerStat } from "@/components/customers/customer-stat";
 import { purchaseReturnTones } from "@/components/purchases/status-tone";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listAuditLogs, type AuditLog } from "@/lib/api/audit";
 import { formatCurrency, formatDateTime } from "@/lib/format";

@@ -1,7 +1,7 @@
 """`number_sequences` — the server-side business-number allocator.
 
-Every business document number is minted here, never by the client. The
-offline client receives its number after sync (data-dictionary §3.5).
+Every business document number is minted here, never by the client. Numbers
+are allocated server-side from the sequence (data-dictionary §3.5).
 
 Allocation takes a row lock (`SELECT ... FOR UPDATE`) so that two terminals
 never mint the same invoice number.

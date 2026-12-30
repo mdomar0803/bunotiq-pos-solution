@@ -38,7 +38,7 @@ import {
 import { AddMemberModal } from "@/components/staff/add-member-modal";
 import { StaffStatusModal } from "@/components/staff/staff-status-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listStaff, type StaffMember } from "@/lib/api/staff";
 import { formatDate } from "@/lib/format";

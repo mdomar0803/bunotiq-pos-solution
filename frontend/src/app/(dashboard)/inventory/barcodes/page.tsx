@@ -28,7 +28,7 @@ import { RowMenu } from "@/components/inventory/row-menu";
 import { AddBarcodeModal } from "@/components/inventory/add-barcode-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { deleteBarcode, listBarcodes, type Barcode as BarcodeRow } from "@/lib/api/catalogue";
 

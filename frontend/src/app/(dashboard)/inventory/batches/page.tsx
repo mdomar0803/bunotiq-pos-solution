@@ -28,7 +28,7 @@ import {
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listMedicines, listMedicineBatches, type Batch, type Medicine } from "@/lib/api/catalogue";
 import { formatCurrency, formatDate, formatQuantity } from "@/lib/format";

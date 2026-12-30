@@ -14,7 +14,7 @@
 
 import { TriangleAlert } from "lucide-react";
 import { Modal } from "@/components/inventory/modal";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction } from "@/hooks/use-resource";
 
 type ConfirmDialogProps = {

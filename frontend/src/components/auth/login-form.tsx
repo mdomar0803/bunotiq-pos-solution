@@ -8,7 +8,7 @@ import { AuthField } from "@/components/auth/auth-field";
 import { AuthSubmitButton } from "@/components/auth/auth-submit-button";
 import { isValidEmail } from "@/lib/validators";
 import { login } from "@/lib/api/auth";
-import { ApiError } from "@/lib/offline/api";
+import { ApiError } from "@/lib/api/client";
 
 type FieldErrors = {
   email?: string;

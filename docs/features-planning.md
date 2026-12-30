@@ -1,6 +1,6 @@
 # BunotiQ Pharmacy POS — Features Planning
 
-**Version:** 1.2 · **Updated:** 8 December 2026
+**Version:** 1.3 · **Updated:** 31 December 2026
 
 The feature list and the work each one requires. Rules live in
 `docs/product-specifications.md`; working agreements in `AGENTS.md`.
@@ -17,7 +17,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-04 Password policy & reset** — B: settings-driven policy (min 8, uppercase, numbers), owner-driven reset, 30-min token TTL stored hashed. F: wire `forgot-password-form.tsx`; `/register` becomes owner-driven staff creation.
 - [ ] **F-05 Login rate limiting** — B: 5 attempts default, backoff not permanent lock, owner recovery path.
 - [ ] **F-06 Two-factor authentication** — B: `staff_2fa`, TOTP enrolment and verify. F: settings toggle; 2FA prompt in the login flow.
-- [ ] **F-07 Role & permission model** — B: `roles`, `permissions`, `staff_roles`, `role_permissions`; `require_permission()` dependency; seed all 70 permissions from `app/core/permissions.py` — **the Administrator currently has all 70**; the catalogue is 70 keys in 15 groups and 184 grants are seeded (administrator 70, pharmacist 41, cashier 14, inventory-clerk 21, manager 38).
+- [ ] **F-07 Role & permission model** — B: `roles`, `permissions`, `staff_roles`, `role_permissions`; `require_permission()` dependency; seed all 63 permissions from `app/core/permissions.py` — **the Administrator currently has all 63**; the catalogue is 63 keys in 13 groups.
 - [ ] **F-08 Clinical-notes separation** — B: `prescriptions.clinical_notes.view` checked separately from `prescriptions.view`; filter list responses. F: hide the "Clinical Notes" panel — the detail page renders it unconditionally today.
 - [ ] **F-09 Permission-gated navigation** — F: add a `permission` field to every `nav-data.ts` item; filter the sidebar by effective permissions.
 
@@ -50,7 +50,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-31 Batch status** — B: `active` | `expired` | `recalled` | `quarantined`; expiry status **computed** from `expiry_date`, never stored; a nightly job marks expired batches.
 - [ ] **F-32 Stock levels** — B: `stock_levels` per (batch, location) with on-hand, reserved, available and a `version` column. F: wire the Stock Levels page — **it shows a Reserved column the POS ignores**.
 - [x] **F-129 Low-stock filter** — B: `stock_status=low` on `GET /api/v1/medicines` and `GET /api/v1/stock`; one definition of "low". **Done in Phase 9 Wave 1**: the `low` filter now works on both lists. The value is a **closed set** — `in_stock`, `low`, `out_of_stock` — so an unrecognised value is a `422` at the edge rather than a filter that silently returns every row, which is what it used to do. The definition lives in `backend/app/services/stock_status_service.py`, and the dashboard's `low_stock_count` reads the **same** module, so the count on the dashboard and the rows on the filtered list can never disagree.
-- [ ] **F-33 Stock ledger** — B: append-only `stock_movements` with type, delta, cost snapshot, reference, actor, device, idempotency key; **never edited — a mistake is a reversing movement**. F: a movement history per batch. T: nightly reconciliation against `stock_levels`.
+- [ ] **F-33 Stock ledger** — B: append-only `stock_movements` with type, delta, cost snapshot, reference, actor, idempotency key; **never edited — a mistake is a reversing movement**. F: a movement history per batch. T: nightly reconciliation against `stock_levels`.
 - [ ] **F-34 Negative stock prevention** — B: a `CHECK (quantity_on_hand >= 0)` constraint at the database level.
 - [ ] **F-35 Stock adjustments** — B: `stock_adjustments` + items, batch-specific, mandatory reason; types `addition` | `subtraction` | `expiry` | `damage` **plus `restock`**; `quantity_before`/`quantity_after` recomputed server-side. F: wire `new-adjustment-modal.tsx`; **the summary tiles must include all types — `Expiry` has records but no tile**. **Done**: `POST /api/v1/stock-adjustments` is served and `/inventory/adjustments` lists the server's own adjustments with all **five** types in the filter, the signed total quantity, the reason and the location. The adjustment is created **posted** — there is no draft, because a document that has moved nothing yet is a piece of paper. The **type decides the direction** and the quantity on the wire is positive: a subtraction of 2 sends `quantity: 2` and `adjustment_type: "subtraction"`, because "remove two" and "add minus two" are two readings of one field (DEC-37).
 - [ ] **F-36 Stock transfers** — B: `stock_transfers` + items, batch-specific; source must not go negative at creation; in-transit is a distinct bucket; outgoing movement at dispatch, incoming at receipt. **Done**: `POST /api/v1/stock-transfers` creates the document in `draft` and checks the source can cover it without moving anything; `/dispatch` writes the `transfer_out` movement at the source and `/receive` writes the `transfer_in` movement at the destination. The two movements are **equal and opposite**, and the two phases are **separately idempotent** — a retried dispatch returns the transfer that was already dispatched rather than taking the stock out twice. The page offers both acts, because a transfer has two.
@@ -146,41 +146,42 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-98 Profile & password** — B: `GET/PATCH /api/v1/staff/me`; a password change revokes other sessions. F: wire `profile/page.tsx`.
 - [ ] **F-99 Legal & support** — F: wire `privacy`, `terms`, `support` and `legal-doc.tsx`.
 
-## 13. Offline & sync
+## 13. Offline & sync (removed)
 
-- [ ] **F-100 Device registration & approval** — B: `devices` with `device_key_hash`, `registered_by`, `approved_by`, `status` `pending`|`active`|`revoked`; identity is a **hashed credential, never a browser fingerprint**. F: an enrolment screen.
-- [ ] **F-101 Device revocation & purge** — B: reject a revoked device's push; audit row. F: a purge routine clearing IndexedDB stores and service-worker caches.
-- [ ] **F-102 IndexedDB schema** — F: Dexie stores `app_meta`, `medicines`, reference data, `batches`, `stock_snapshots`, `customers`, `payment_methods`, `tax_rules`, `user_permissions`, `settings`, `pending_operations`, `sync_conflicts`, `local_sales`; explicit `version(n).stores(...)`; migrations **must not drop a pending sale**.
-- [ ] **F-103 Outbox** — F: `src/lib/offline/outbox.ts`; each operation carries `operation_id`, `device_id`, `operation_type`, `schema_version`, `client_created_at`, `idempotency_key`, `payload_hash`, immutable `payload`, `status`; written **before** any network attempt.
-- [ ] **F-104 Sync push** — B: `POST /api/v1/sync/push`; each operation processed in **its own transaction**; `sync_operations` records processed IDs and **returns the previous result** on a duplicate; an altered `payload_hash` is a conflict; revoked devices rejected. F: send operations in creation order.
-- [ ] **F-105 Sync pull** — B: `GET /api/v1/sync/pull?cursor=`; `sync_cursors` per (device, resource type); **scoped by permissions**. F: the apply routine; the cursor recorded only after a successful apply.
-- [ ] **F-106 Stock conflict policy** — B: the Phase 0 policy implemented server-side, with the allocation recorded; conflicts **never auto-resolved**. F: a conflict review screen; offline stock shown as a **snapshot** with its last-sync time.
-- [ ] **F-107 Provisional receipts** — F: a local reference generator; the receipt marked *"Pending sync — provisional receipt"*; the final number appears after sync and the receipt re-prints; both references retained.
-- [ ] **F-108 Service worker** — F: cache the app shell and static assets; open the app offline; **avoid caching authenticated API responses indiscriminately**; never treat a cached response as proof a write succeeded; an explicit update flow that **never interrupts a sale**; precache the `en` and `bn` bundles.
-- [ ] **F-109 Sync triggers & visibility** — F: sync on app open and foreground return — **not exclusively Background Sync**; a "Sync now" action; a header indicator (idle, syncing, pending, failed, offline); exponential backoff with jitter and a bounded retry count; a permanently failed operation stays **visible to staff**.
-- [ ] **F-110 Offline scope enforcement** — F: guard the online-only actions (stock adjustments, purchase receiving, security changes); **clinical notes, attachments and prescription images are never cached offline**.
+The offline-first architecture was removed. F-100 through F-110 (device
+registration and revocation, IndexedDB schema, outbox, sync push/pull, stock
+conflict policy, provisional receipts, service worker, sync visibility and
+offline scope enforcement) are superseded by the online-only design:
+
+- every screen reads the API directly;
+- a network failure shows a retryable error and never reports an unconfirmed
+  sale;
+- the server is the only authority and all mutations are protected by
+  `Idempotency-Key`;
+- migration `0020_remove_offline` removes the offline tables, columns and
+  permissions from existing databases.
 
 ## 14. Internationalisation
 
 - [ ] **F-111 Message catalogue** — F: `src/i18n/messages/{en,bn}.json`, namespaced by module; extract **per module as that module is touched**, not as a full-app sweep.
-- [ ] **F-112 Locale routing** — F: `src/i18n/{routing,request,navigation}.ts` + `src/middleware.ts`; the app moves under a `[locale]` segment; cookie then `Accept-Language`; dynamic `<html lang>`; both locales LTR.
-- [ ] **F-113 Language switcher** — F: top-bar switcher showing "English" and "বাংলা"; persists to a cookie and to `staff_members.language`; switches without losing an in-progress cart.
-- [ ] **F-114 Locale-aware formatting** — F: **replace the hardcoded `Intl.NumberFormat("en-US", {currency: "USD"})`** with a locale-aware BDT formatter; add the missing date formatter; South Asian grouping; Latin digits; `Asia/Dhaka` business dates.
-- [ ] **F-115 Bangla typography** — F: self-hosted Bangla font in `globals.css` — **a CDN will not do, the local install must work offline**; increased line height; audited column widths; deliberate truncation; print layouts re-verified.
-- [ ] **F-116 Key parity & lint checks** — F: the build fails if `en.json` and `bn.json` key sets differ; a lint fails on hardcoded user-facing literals; a missing-translation guard renders a visible marker.
+- [x] **F-112 Locale handling** — F: the active locale lives in browser local storage and on the staff profile; `frontend/src/components/i18n/message-provider.tsx` provides it to the app; both locales are LTR. There is no `[locale]` URL segment.
+- [x] **F-113 Language switcher** — F: top-bar switcher showing "English" and "বাংলা"; persists to local storage and to `staff_members.language`; switches without losing an in-progress cart.
+- [x] **F-114 Locale-aware formatting** — F: locale-aware BDT formatter and `formatDate` / `formatDateTime` in `frontend/src/lib/format.ts`; South Asian grouping; Latin digits; `Asia/Dhaka` business dates.
+- [ ] **F-115 Bangla typography** — F: self-hosted Bangla font in `globals.css` — **a CDN will not do**; increased line height; audited column widths; deliberate truncation; print layouts re-verified.
+- [ ] **F-116 Key parity & lint checks** — F: keep `en.json` and `bn.json` key sets identical; a lint fails on hardcoded user-facing literals; a missing-translation guard renders a visible marker.
 - [ ] **F-117 Glossary & translation review** — F: a pharmacy terminology glossary applied identically in the UI and on receipts; machine translation is a **first pass only**, every key reviewed by a native speaker.
 
 ## 15. Platform
 
 - [ ] **F-118 API client & error handling** — F: `src/lib/api/`; render machine-readable error codes through the catalogue; **no raw strings or stack traces**.
-- [ ] **F-119 Data fetching** — F: TanStack Query for server state; Redux only for transient UI state; **no server entity duplicated in Redux**.
-- [ ] **F-120 The eight UI states** — F: loading, empty, failed with retry, permission denied, offline-with-cached, offline-with-no-cache, pending sync, last-synced-at; **a plain "success" for a locally stored sale is prohibited**.
+- [x] **F-119 Data fetching** — F: `useResource` / `useAction` in `frontend/src/hooks/use-resource.ts`; cart state is transient component state; **no server entity duplicated in browser storage**.
+- [ ] **F-120 The UI states** — F: loading, empty, failed with retry and permission denied through `ResourceState`; **there is no offline cache or provisional sale state** (online-only).
 - [x] **F-121 404 handling** — F: `(dashboard)/[...slug]/page.tsx` renders **404 Not Found**, not "Coming soon". *Done: the catch-all is deleted and `(dashboard)/not-found.tsx` says the address is wrong, naming the dashboard as the way back. "Coming soon" was a lie in both directions — it told the operator a mistyped URL was under construction, and it hid a real gap from the developers.*
-- [x] **F-122 Backend foundation** — B: **populate `backend/requirements.txt` (currently empty)**; settings from env; PostgreSQL with the first Alembic migration; structured logging with correlation IDs; health and readiness endpoints; Docker Compose; pytest and CI. Create `app/core/`, `app/services/`, `app/repositories/`, `app/workers/`. *Done: settings are composable `pydantic-settings` sections; migration `0001_initial_schema` creates the four Config tables with their seed data; structlog emits one JSON object per line with a `ContextVar`-bound correlation ID and a redaction layer; `/api/v1/health` and `/api/v1/readiness` are live; 55 pytest tests pass against real PostgreSQL; `.github/workflows/backend.yml` runs ruff, mypy strict, pytest and a migration round-trip. `app/core/` and `app/schemas/` exist; `app/services/`, `app/repositories/` and `app/workers/` arrive with the Phase 2+ modules that need them.*
+- [x] **F-122 Backend foundation** — B: **populate `backend/requirements.txt`**; settings from env; PostgreSQL with the first Alembic migration; structured logging with correlation IDs; health and readiness endpoints. Create `app/core/`, `app/services/` and `app/workers/`. *Done: settings are composable `pydantic-settings` sections; migration `0001_initial_schema` creates the four Config tables with their seed data; structlog emits one JSON object per line with a `ContextVar`-bound correlation ID and a redaction layer; `/api/v1/health` and `/api/v1/readiness` are live. `app/core/`, `app/models/`, `app/schemas/`, `app/services/` and `app/workers/` exist.*
 - [x] **F-123 CORS allowlist** — B: **replace `allow_origins=["*"]` with `allow_credentials=True`** in `backend/app/main.py`; the allowlist reads from settings. *Done: `CORS_ORIGINS` is an explicit allowlist, never `*`; `Idempotency-Key`, `X-CSRF-Token` and `X-Correlation-ID` are allowed and `X-Correlation-ID` is exposed.*
 - [x] **F-124 Session storage migration** — B: **rewrite the JWT-based `backend/app/config.py`** for opaque server-side sessions; regenerate the secret in `backend/.env`; keep it out of Git. *Done: the JWT configuration is replaced by opaque session settings (`SECRET` is a `SecretStr` with no default, so a missing secret is a startup error). The session store itself lands with Phase 2.*
 - [ ] **F-125 Print layouts** — F: Thermal 80mm, Thermal 58mm, A4 and Letter, verified against the actual paper widths.
-- [x] **F-126 Backup, restore & deployment** — B: `backend/docker/` — compose, proxy, backup scripts; scheduled encrypted backups, multiple generations, one off the shop computer; non-root container; PostgreSQL not exposed; debug off. T: a backup restores to a clean installation. *Done in Phase 8: the backup is encrypted with a key that is **not** the session secret (`BACKUP_ENCRYPTION_KEY`), the retention policy bounds the generations by both a count and an age, the attachment bytes travel with the database dump, and the cron entries are in `backend/docker/backup/crontab.example`. The **restore drill** (`python -m app.cli restore-drill`) restores the newest generation into a scratch database and verifies the row counts, the schema version, the audit trail's hash chain and the rows a login depends on — never touching the live database. Still outstanding: the reverse proxy.*
+- [x] **F-126 Backup, restore & deployment** — B: CLI backup and restore commands; scheduled encrypted backups, multiple generations, one off the shop computer; PostgreSQL not exposed; debug off. T: a backup restores to a clean installation. *Done in Phase 8: the backup is encrypted with a key that is **not** the session secret (`BACKUP_ENCRYPTION_KEY`), the retention policy bounds the generations by both a count and an age, the attachment bytes travel with the database dump, and the **restore drill** (`python -m app.cli restore-drill`) restores the newest generation into a scratch database and verifies the row counts, the schema version, the audit trail's hash chain and the rows a login depends on — never touching the live database. The CLI also provides `backup` and `verify-backup`.*
 - [ ] **F-127 Audit logging** — B: `audit_logs` written for every financial, stock, prescription and permission action; append-only at the application and database level.
 
 ---
@@ -194,20 +195,21 @@ The feature list and the work each one requires. Rules live in
 | **2 — Auth** | F-01..F-09 | Server-enforced RBAC, session tests green |
 | **3 — Catalogue** | F-10, F-11, F-27..F-39 | Inventory pages backed by real data |
 | **4 — POS slice** | F-12..F-26 | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
-| **5 — Offline** | F-100..F-110 | Offline checkout proven on a registered device |
+| **5 — Offline** | F-100..F-110 | **Removed** — online-only architecture |
 | **6 — Beyond POS** | F-40..F-61 | Purchases, prescriptions and customers working |
 | **7 — Finance** | F-62..F-77 | Reports verified against manual examples |
 | **8 — Hardening** | F-78..F-99, F-111..F-117, F-119..F-121, F-125..F-127 | Backup restored, checklist green, pilot-ready |
 
-**Phase 4 is the gate.** Do not start offline, reporting or finance work before
-online checkout is correct and tested.
+**Phase 4 is the gate.** Do not start reporting or finance work before online
+checkout is correct and tested. The offline Phase 5 was removed; the app is
+online-only.
 
 ---
 
 ## Done when
 
 A feature ships when its endpoint exists and enforces permissions server-side;
-its screen shows the eight UI states and uses the message catalogue; its data
-comes from the API; its money and stock maths match the server exactly,
-verified by a test; its mutations are idempotent and audited; it works in
-Bangla, in all four print widths, and in the offline states that apply to it.
+its screen shows the loading, empty, failed and permission-denied states and
+uses the message catalogue; its data comes from the API; its money and stock
+maths match the server exactly, verified by a test; its mutations are
+idempotent and audited; it works in Bangla and in all four print widths.

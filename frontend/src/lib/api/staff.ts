@@ -2,16 +2,16 @@
  * Staff administration, roles and the permission catalogue.
  *
  * **No credential material ever appears here.** A staff member is never
- * returned with a password hash, a TOTP secret, a recovery code or a
- * device key. The server does not send them, and there is no shape
- * here that could hold them.
+ * returned with a password hash, a TOTP secret or a recovery code.
+ * The server does not send them, and there is no shape here that could
+ * hold them.
  *
  * **A member may read their own profile but never their own roles**
  * through `/staff/me` — the admin routes are the ones that expose the
  * role list, and they are guarded by the administrator's permissions.
  */
 
-import { del, get, patch, post, put } from "@/lib/offline/api";
+import { del, get, patch, post, put } from "@/lib/api/client";
 
 /** One role a member holds. */
 export type StaffRoleSummary = {

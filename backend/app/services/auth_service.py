@@ -67,7 +67,6 @@ async def authenticate(
     totp_code: str | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
-    device_id: uuid.UUID | None = None,
 ) -> tuple[StaffMember, StaffSession, str]:
     """Authenticate a member and open a session.
 
@@ -89,7 +88,6 @@ async def authenticate(
             outcome=rate_limit_service.OUTCOME_LOCKED,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_id=device_id,
         )
         await _commit(session)
         raise ApiError(
@@ -106,7 +104,6 @@ async def authenticate(
             outcome=rate_limit_service.OUTCOME_UNKNOWN_USER,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_id=device_id,
         )
         await _commit(session)
         raise ApiError("auth.invalid_credentials", INVALID_CREDENTIALS_MESSAGE)
@@ -119,7 +116,6 @@ async def authenticate(
             staff_member_id=member.id,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_id=device_id,
         )
         await _commit(session)
         raise ApiError(
@@ -135,7 +131,6 @@ async def authenticate(
             staff_member_id=member.id,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_id=device_id,
         )
         await _commit(session)
         raise ApiError(
@@ -151,7 +146,6 @@ async def authenticate(
             staff_member_id=member.id,
             ip_address=ip_address,
             user_agent=user_agent,
-            device_id=device_id,
         )
         await _commit(session)
         raise ApiError("auth.invalid_credentials", INVALID_CREDENTIALS_MESSAGE)
@@ -167,7 +161,6 @@ async def authenticate(
                 staff_member_id=member.id,
                 ip_address=ip_address,
                 user_agent=user_agent,
-                device_id=device_id,
             )
             await _commit(session)
             raise ApiError(
@@ -185,7 +178,6 @@ async def authenticate(
                 staff_member_id=member.id,
                 ip_address=ip_address,
                 user_agent=user_agent,
-                device_id=device_id,
             )
             await _commit(session)
             raise ApiError(
@@ -198,7 +190,6 @@ async def authenticate(
         staff_member_id=member.id,
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
     )
 
     member.last_login_at = _now()
@@ -211,7 +202,6 @@ async def authenticate(
         staff_member_id=member.id,
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
     )
 
     return member, session_row, raw_token

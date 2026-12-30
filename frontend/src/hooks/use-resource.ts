@@ -15,7 +15,7 @@
  */
 
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
-import { ApiError } from "@/lib/offline/api";
+import { ApiError } from "@/lib/api/client";
 
 /** The state a fetched resource is in. */
 export type Resource<T> = {
@@ -151,8 +151,7 @@ export function useAction(): {
    * Run an action and **return its result**.
    *
    * The sibling of `run`, for the actions whose response carries
-   * something the caller needs — the registration response carries the
-   * device key, and it is the only time that key is available.
+   * something the caller needs.
    *
    * On failure the result is `null` and the error is set, exactly as
    * `run` does.

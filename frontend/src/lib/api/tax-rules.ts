@@ -22,7 +22,7 @@
  * valid and tested configuration.
  */
 
-import { del, get, patch, post } from "@/lib/offline/api";
+import { del, get, patch, post } from "@/lib/api/client";
 
 /** The tax types the server accepts — the table's `CHECK` allows exactly these. */
 export const TAX_TYPES = ["sales", "exempt", "purchase"] as const;

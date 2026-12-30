@@ -1028,7 +1028,6 @@ async def _build_sale_request(
     return SaleCreateRequest(
         customer_id=quotation.customer_id,
         location_id=quotation.location_id,
-        source="online",
         customer_note=quotation.notes,
         items=sale_items,
         payments=payments,

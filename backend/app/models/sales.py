@@ -9,13 +9,11 @@ change never rewrites history (ACC-9).
 stored for query performance and recomputed on every payment write, never
 accepted from a client (data-dictionary §9.1).
 
-Three things guard against a duplicate sale, and they are separate on
+Two things guard against a duplicate sale, and they are separate on
 purpose:
 
 - `idempotency_key` — the checkout key, generated **once per logical
   operation** and reused on every retry.
-- `local_sale_id` — the offline client's UUID. The primary duplicate guard
-  for a sale that was created offline and replayed.
 - `sale_number` — the server-minted invoice number, unique by definition.
 """
 
@@ -34,7 +32,6 @@ from sqlalchemy import (
     Text,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampAndUpdateMixin, UUIDPrimaryKeyMixin
@@ -67,13 +64,6 @@ PAYMENT_STATUSES = (
     PAYMENT_STATUS_REFUNDED,
 )
 
-#: The source vocabulary.
-SOURCE_ONLINE = "online"
-SOURCE_OFFLINE = "offline"
-
-SOURCES = (SOURCE_ONLINE, SOURCE_OFFLINE)
-
-
 class Sale(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     __tablename__ = "sales"
 
@@ -86,18 +76,11 @@ class Sale(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
             "payment_status IN ('unpaid','partial','paid','refunded')",
             name="payment_status",
         ),
-        CheckConstraint("source IN ('online','offline')", name="source"),
         CheckConstraint("grand_total >= 0", name="grand_total"),
         CheckConstraint("paid_amount >= 0", name="paid_amount"),
         Index("uq_sales_sale_number", "sale_number", unique=True),
         # A partial unique index, so that many rows may leave the key NULL
         # while the one that sets it stays unique.
-        Index(
-            "uq_sales_one_local_sale_id",
-            "local_sale_id",
-            unique=True,
-            postgresql_where=text("local_sale_id IS NOT NULL"),
-        ),
         Index(
             "uq_sales_one_idempotency_key",
             "idempotency_key",
@@ -112,8 +95,6 @@ class Sale(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
 
     #: Server-minted from `number_sequences`. The client never sends one.
     sale_number: Mapped[str] = mapped_column(String(30), nullable=False)
-    #: The offline client's UUID, carried through the sync.
-    local_sale_id: Mapped[uuid.UUID | None] = mapped_column(PGUUID(as_uuid=True))
 
     customer_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("customers.id", ondelete="SET NULL"), nullable=True
@@ -131,14 +112,6 @@ class Sale(UUIDPrimaryKeyMixin, TimestampAndUpdateMixin, Base):
     payment_status: Mapped[str] = mapped_column(
         String(20), nullable=False, server_default="unpaid"
     )
-    source: Mapped[str] = mapped_column(
-        String(10), nullable=False, server_default="online"
-    )
-    device_id: Mapped[str | None] = mapped_column(
-        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    )
-    #: When the client created the sale. NULL for an online sale.
-    client_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     #: Sum of line totals before tax and before the invoice discount.
     subtotal: Mapped[Decimal] = mapped_column(

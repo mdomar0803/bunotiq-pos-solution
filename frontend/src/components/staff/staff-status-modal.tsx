@@ -16,7 +16,7 @@
 import { useState } from "react";
 import { Modal } from "@/components/inventory/modal";
 import { TextAreaField } from "@/components/inventory/modal-fields";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
 import { updateStaffStatus, type StaffMember } from "@/lib/api/staff";

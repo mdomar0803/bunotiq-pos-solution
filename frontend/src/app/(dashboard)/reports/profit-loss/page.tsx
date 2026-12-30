@@ -17,7 +17,7 @@ import { ReportHeader } from "@/components/reports/report-header";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { ReportStat } from "@/components/reports/report-stat";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { getReport } from "@/lib/api/reports";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";

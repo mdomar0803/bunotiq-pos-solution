@@ -23,7 +23,7 @@
 
 import { Shield } from "lucide-react";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import type { SecurityPolicy } from "@/lib/api/security";
 
 export function SecurityPolicyView({ policy }: { policy: SecurityPolicy }) {

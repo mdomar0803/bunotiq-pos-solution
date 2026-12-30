@@ -5,11 +5,10 @@
  * user-facing text** in components (spec §9).
  *
  * The two bundles carry **identical key sets**. A key that exists in one
- * and not the other fails the build; see `scripts/check-message-catalogues.mjs`
- * and the `npm run check:messages` script.
+ * and not the other must be added to both bundles.
  *
- * The active locale lives in the `app_meta` store, so an offline device
- * renders in the staff member's language.
+ * The active locale is kept in browser local storage so the interface
+ * stays in the staff member's language between reloads.
  */
 
 import bn from "./bn.json";
@@ -53,9 +52,4 @@ export function translate(
 /** Every key in the catalogue — the set both bundles must share. */
 export function catalogueKeys(): string[] {
   return Object.keys(catalogues[DEFAULT_LOCALE]).sort();
-}
-
-/** The bundle for a locale, for the service worker to precache. */
-export function bundleFor(locale: Locale): Record<string, string> {
-  return catalogues[locale];
 }

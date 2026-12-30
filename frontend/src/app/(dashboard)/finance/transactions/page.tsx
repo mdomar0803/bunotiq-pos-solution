@@ -26,7 +26,7 @@ import {
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { Pagination } from "@/components/inventory/pagination";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   listTransactions,

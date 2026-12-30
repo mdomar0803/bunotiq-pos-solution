@@ -57,9 +57,6 @@ class LoginAttempt(UUIDPrimaryKeyMixin, Base):
 
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
-    device_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    )
 
     attempted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False

@@ -22,10 +22,10 @@ import {
   type ReportColumn,
 } from "@/components/reports/report-table";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { getReport, type StockRow } from "@/lib/api/reports";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
 export default function InventoryReportsPage() {
   const { t, locale } = useMessages();
@@ -62,7 +62,7 @@ export default function InventoryReportsPage() {
       align: "right",
       cell: (row) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-warning tabular-nums">
-          {formatNumber(row.quantity_available, locale)}
+          {formatQuantity(row.quantity_available, locale)}
         </span>
       ),
     },
@@ -113,7 +113,7 @@ export default function InventoryReportsPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <ReportStat
                 label={t("reports.inventory.quantityOnHand")}
-                value={formatNumber(data.quantity_on_hand, locale)}
+                value={formatQuantity(data.quantity_on_hand, locale)}
                 icon={Boxes}
                 tone="brand"
               />

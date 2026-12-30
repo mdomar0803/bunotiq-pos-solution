@@ -10,7 +10,7 @@ import type { LucideIcon } from "lucide-react";
 import { MedicineArt } from "@/components/sales/medicine-art";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
 import { useBusinessSettings } from "@/components/settings/business-settings-provider";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatQuantity } from "@/lib/format";
 
 /**

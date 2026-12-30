@@ -405,7 +405,6 @@ async def void_sale(
             reference_number=sale.sale_number,
             occurred_at=_now(),
             actor_id=actor_id,
-            device_id=sale.device_id,
             notes=f"Void of {sale.sale_number}",
         )
         session.add(reversal)
@@ -502,7 +501,6 @@ async def _restock(
         reference_number=sale.sale_number,
         occurred_at=_now(),
         actor_id=actor_id,
-        device_id=sale.device_id,
         notes=f"Return {item.disposition}",
     )
     session.add(movement)

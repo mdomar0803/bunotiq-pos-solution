@@ -44,7 +44,7 @@ import { QuotationFormModal } from "@/components/quotations/quotation-form-modal
 import { QuotationDetailModal } from "@/components/quotations/quotation-detail-modal";
 import { toneForQuotationStatus } from "@/components/quotations/quotation-detail-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   acceptQuotation,

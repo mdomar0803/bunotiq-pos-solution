@@ -136,8 +136,7 @@ class OriginCheckMiddleware(BaseHTTPMiddleware):
     another site, and the answer is no.
 
     A request with **no** `Origin` is let through: a native client, a
-    server-to-server call, and `curl` all omit it, and refusing those
-    would break the offline terminal's own sync. The CSRF token is what
+    server-to-server call, and `curl` all omit it. The CSRF token is what
     protects those callers — it is a header a cross-site page cannot set
     without a pre-flight, which the CORS allowlist refuses.
 

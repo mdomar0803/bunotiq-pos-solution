@@ -27,7 +27,7 @@ carries the blanket `bunotiq_append_only()` guard and
 `notification_recipients` carries none — the same split the stock
 documents make between their headers and their lines.
 
-**`bunotiq_append_only()` is re-declared here**, the way `0002`, `0007`,
+**`bunotiq_append_only()` is re-declared here**, the way `0002`,
 `0009`, `0011` and `0014` do, so this migration is self-contained and a
 fresh database does not depend on another migration's side effects
 having survived.
@@ -245,7 +245,7 @@ def _guard_notifications() -> None:
     the inbox unusable.
 
     The function is re-declared with `CREATE OR REPLACE` so that this
-    migration is self-contained, the same way `0002`, `0007`, `0009`,
+    migration is self-contained, the same way `0002`, `0009`,
     `0011` and `0014` do it.
     """
     op.execute(

@@ -16,7 +16,7 @@
  * configuration. The figures below are the server's own.
  */
 
-import { get } from "@/lib/offline/api";
+import { get } from "@/lib/api/client";
 
 /** The policy the server enforces, as the server reports it. */
 export type SecurityPolicy = {

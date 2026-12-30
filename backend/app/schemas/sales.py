@@ -64,16 +64,9 @@ class SaleCreateRequest(BaseModel):
     payment methods and the references are read (api-contracts §5.1).
     """
 
-    #: The offline client's UUID. The primary duplicate guard for an
-    #: offline sale — a repeat with the same value returns the original
-    #: sale with `200`.
-    local_sale_id: uuid.UUID | None = None
     customer_id: uuid.UUID | None = None
     location_id: uuid.UUID | None = None
     cash_register_session_id: uuid.UUID | None = None
-    source: str = "online"
-    device_id: uuid.UUID | None = None
-    client_created_at: str | None = None
     prescription_id: uuid.UUID | None = None
     customer_note: str | None = None
     invoice_discount_amount: str = "0.00"
@@ -239,7 +232,6 @@ class SaleSummary(BaseModel):
     sale_number: str
     status: str
     payment_status: str
-    source: str
     customer: SaleCustomerRef | None
     location: SaleLocationRef
     cash_register_session_id: uuid.UUID | None
@@ -265,7 +257,6 @@ class SaleListItem(BaseModel):
     sale_number: str
     status: str
     payment_status: str
-    source: str
     customer_name: str | None
     customer_id: uuid.UUID | None
     location_id: uuid.UUID

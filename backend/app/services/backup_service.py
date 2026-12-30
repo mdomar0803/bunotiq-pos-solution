@@ -65,7 +65,7 @@ _KDF_SALT = b"bunotiq-pos-backup-v1"
 #: The archive is encrypted with a key derived from the passphrase, so
 #: the passphrase is the only thing standing between a stolen generation
 #: and the patient's records inside it. A short passphrase can be
-#: guessed **offline**, straight against the archive, without ever
+#: guessed directly against the archive, without ever
 #: touching the server — which is exactly the attack the encryption is
 #: there to stop.
 _MINIMUM_KEY_LENGTH = 20

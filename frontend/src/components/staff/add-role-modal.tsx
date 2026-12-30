@@ -20,7 +20,7 @@ import { useMemo, useState } from "react";
 import { Modal } from "@/components/inventory/modal";
 import { TextAreaField, TextField } from "@/components/inventory/modal-fields";
 import { PermissionGroupPanel } from "@/components/staff/permission-group";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
 import {

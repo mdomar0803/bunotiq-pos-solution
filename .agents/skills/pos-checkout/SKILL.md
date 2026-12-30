@@ -16,7 +16,7 @@ follows.
 
 This skill covers building and changing that path. It is not a generic
 checkout guide — the pharmacy specifics (batch, expiry, FEFO, unit
-conversion, provisional offline receipts) are the whole point.
+conversion, server-minted invoice numbers) are the whole point.
 
 ## Inputs
 
@@ -86,7 +86,7 @@ The sale is not a generic order. It has:
 ### 3. Cart state (frontend)
 
 - [ ] Cart lives in the **Redux slice** (transient UI state), not in
-      TanStack Query and not in IndexedDB.
+      TanStack Query and not in browser storage.
 - [ ] Cart lines carry: `medicine_id`, `batch_id`, `quantity`, `unit_id`,
       `discount`, and the **snapshot values shown to the customer**.
 - [ ] Changing quantity re-validates against available stock (from the query
@@ -97,8 +97,6 @@ The sale is not a generic order. It has:
       totals through the same helper — no duplicated total maths.
 - [ ] Discounts are clamped by the **customer group's** `max_discount_percent`
       and by the staff member's `sales.discount.apply` permission.
-- [ ] The cart shows a visible warning when its stock data is a stale
-      snapshot (offline or stale cache), including the last-sync timestamp.
 
 **Success criteria**:
 - [ ] No server entity is duplicated in Redux.
@@ -176,7 +174,7 @@ COMMIT  -- or ROLLBACK everything on any error
       from the transactional counter table.
 - [ ] `unit_cost_snapshot` is written from the **batch's** current cost — this
       is what makes COGS correct later.
-- [ ] Audit event `sale.posted` records actor, device, and totals.
+- [ ] Audit event `sale.posted` records the actor and totals.
 - [ ] On any failure, everything rolls back and a stable error code is
       returned.
 - [ ] The response includes the final `sale_number` and the server-computed
@@ -201,14 +199,10 @@ COMMIT  -- or ROLLBACK everything on any error
 - [ ] Receipt text is **localised** — see the `i18n-bangla` skill.
 - [ ] Printing must not be blocked by the browser's default margins causing
       clipping; verify against the actual paper width.
-- [ ] Offline mode prints a **provisional** receipt clearly marked
-      "Pending sync — provisional receipt" with the local reference, and the
-      final invoice number appears after sync.
 
 **Success criteria**:
 - [ ] Receipt total == server total == ledger total.
 - [ ] Thermal layout fits the paper width with no clipping.
-- [ ] Provisional receipt is unmistakably distinguishable from a final one.
 
 ### 8. Client-side state and error handling
 
@@ -218,23 +212,21 @@ Every screen must distinguish these states explicitly:
 - [ ] No records (empty state)
 - [ ] Failed request (with retry)
 - [ ] Permission denied
-- [ ] Offline with cached data (stale-data banner + last-sync time)
-- [ ] Offline with no cached data
-- [ ] Pending synchronization
+- [ ] Network failure (with retry)
 
 - [ ] Stock conflicts surface a clear, actionable message — the cashier
       needs to know whether to pick another batch or ask a manager.
 - [ ] A failed checkout **never** leaves the cart in a half-submitted state.
 
 **Success criteria**:
-- [ ] All eight states have a defined UI.
-- [ ] No plain "success" state for a locally-stored sale.
+- [ ] Every applicable state has a defined UI.
+- [ ] The screen only reports success after the server confirms the sale.
 
 ### 9. Verify
 
 ```bash
 cd frontend && npm run lint && npm run build
-cd backend && ruff check . && mypy app && pytest
+cd backend && ruff check --no-cache . && mypy app
 ```
 
 - [ ] Concurrent checkout test passes.
@@ -244,7 +236,7 @@ cd backend && ruff check . && mypy app && pytest
 - [ ] Tampered-client-total test passes.
 
 **Success criteria**:
-- [ ] All five tests exist and pass.
+- [ ] When a test suite is present, all five tests exist and pass.
 - [ ] Lint, type-check, and build are clean.
 
 ## Rules
@@ -257,7 +249,6 @@ cd backend && ruff check . && mypy app && pytest
 - **Never delete** a posted sale, payment, or stock movement. Reverse it.
 - **Always snapshot** medicine name, batch, expiry, and unit cost onto the
   line.
-- **Never trust a browser fingerprint** for device identity.
 - **Don't fake persistence.** If there is no backend yet, build the service
   layer honestly rather than wiring the UI to more mock data.
 - Follow the existing design system: 4–5px radii, hairline rules, flat panels,

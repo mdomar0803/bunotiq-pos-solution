@@ -18,7 +18,7 @@ import { CustomerStat } from "@/components/customers/customer-stat";
 import { CustomerGroupCard } from "@/components/customers/customer-group-card";
 import { AddGroupModal } from "@/components/customers/add-group-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listCustomerGroups, type CustomerGroup } from "@/lib/api/customers";
 import { formatDiscountPercent } from "@/lib/format";

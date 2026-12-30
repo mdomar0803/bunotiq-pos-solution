@@ -16,7 +16,6 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationsMenu } from "@/components/layout/notifications-menu";
 import { ProfileMenu } from "@/components/layout/profile-menu";
 import { navItems } from "@/components/layout/nav-data";
-import { SyncIndicator } from "@/components/offline/sync-indicator";
 
 type TopbarProps = {
   onMenuClick: () => void;
@@ -205,7 +204,6 @@ export function Topbar({
 
         <ThemeToggle />
 
-        <SyncIndicator />
 
         <NotificationsMenu />
 

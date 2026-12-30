@@ -32,7 +32,7 @@ import { KeyRound, Lock, Shield } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ResourceState } from "@/components/ui/resource-state";
 import { ActionButton } from "@/components/ui/action-button";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import { changePassword } from "@/lib/api/auth";
 import { fetchSecurityPolicy } from "@/lib/api/security";

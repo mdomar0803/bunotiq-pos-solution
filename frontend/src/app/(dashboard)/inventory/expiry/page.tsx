@@ -10,8 +10,8 @@
  * holding stock come from `GET /stock?batch_status=expired`.
  *
  * The old page showed eight hardcoded rows, every one of them marked
- * "Expired" whatever its date, with a bucket column that was a literal
- * in a fixture. Now the buckets are computed from the server's
+ * "Expired" whatever its date, with a bucket column that was a fixed
+ * literal. Now the buckets are computed from the server's
  * `days_remaining` and the expiry date itself.
  *
  * **Expiry is computed from the date, never stored.** The server says
@@ -35,7 +35,7 @@ import {
 } from "@/components/inventory/summary-card";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listExpiringBatches, listStock, type ExpiringBatch } from "@/lib/api/stock";
 import { formatDate, formatQuantity } from "@/lib/format";

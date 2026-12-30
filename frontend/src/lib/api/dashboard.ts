@@ -14,7 +14,7 @@
  * does arithmetic on them.
  */
 
-import { get } from "@/lib/offline/api";
+import { get } from "@/lib/api/client";
 
 /** The headline figures. */
 export type DashboardStats = {

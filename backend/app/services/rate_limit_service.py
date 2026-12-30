@@ -70,7 +70,6 @@ async def record_attempt(
     staff_member_id: object | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
-    device_id: object | None = None,
 ) -> LoginAttempt:
     """Record one login attempt.
 
@@ -84,7 +83,6 @@ async def record_attempt(
         outcome=outcome,
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
         attempted_at=_now(),
     )
     session.add(attempt)

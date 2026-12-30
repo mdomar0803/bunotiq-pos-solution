@@ -5,6 +5,9 @@
 **Scope:** the work. Selling, dispensing, receiving stock, taking money,
 and what to do when the network is down.
 
+**Updated:** 31 December 2026 — the application is online-only. There is no
+offline selling, provisional receipt, sync screen or device registration.
+
 > You do not need any technical knowledge to use this system. If a screen
 > says something you do not understand, this guide probably covers it.
 > If it does not, ask your manager — do not guess with a customer's
@@ -12,7 +15,7 @@ and what to do when the network is down.
 
 **Contents:** §1 signing in · §2 the till · §3 prescriptions · §4 stock ·
 §5 when the network is down · §6 money and the register · §7 reports ·
-§8 the devices · §9 the printer · §10 when something is wrong
+§8 security and shared terminals · §9 the printer · §10 when something is wrong
 
 ---
 
@@ -39,7 +42,7 @@ not. When you step away from the counter, sign out.
 | "Too many attempts. Wait 15 minutes…" | Somebody tried your email with the wrong password five times | Wait 15 minutes and try again. If it keeps happening, tell your manager — somebody may be trying to get in as you. |
 | "This account is not active." | Your account was disabled | Tell your manager. |
 | "This account has two-factor authentication." | Your account needs the code from your authenticator app | Type the six-digit code when asked. |
-| "The server could not be reached." | The network is down | The till keeps working offline. Sign in when the network is back. |
+| "The server could not be reached." | The network is down | The till is online-only and cannot sell until the connection returns. Tell your manager and use paper. |
 | Nothing happens, the page just reloads | The shop computer's time is wrong, or your cookies were cleared | Try a different browser. If it still fails, tell your manager — do not keep trying. |
 
 > **There is no "create account" button, and there is no reset email.**
@@ -115,12 +118,12 @@ policy — your manager can raise it.
 
 | What you see | What it means |
 |---|---|
-| A receipt with an invoice number | The sale is **complete**. The number is final. |
-| **"Pending sync — provisional receipt"** with a local reference like `LOC-AB12CD` | The sale was made while the network was down. It is **safe** — it will sync itself. Give the customer the provisional receipt and keep it; the invoice number arrives later. |
+| A receipt with an invoice number | The sale is **complete**. The number is final and server-minted. |
+| A retryable error message | The sale was **not** recorded. Check the connection and try again; do not write down a local reference or give a receipt until the screen confirms the sale. |
 
-> **Never write the provisional reference on the receipt yourself.** The
-> system writes it. If the customer comes back with the provisional
-> receipt, that reference is what finds the sale.
+> **There is no provisional reference.** A receipt is printed only after the
+> server confirms the sale, and it carries the final server-minted invoice
+> number. If the screen shows an error, the sale was not recorded.
 
 ### 2.7 Quotations
 
@@ -346,57 +349,32 @@ A transfer has **two acts**, and the screen shows both:
 
 ## 5. When the network is down
 
-This is expected. The shop's terminals keep working without the network.
+The application is **online-only**. Every screen reads the server directly;
+there is no offline copy of the catalogue, stock or customers.
 
 ### 5.1 What still works
 
-- Selling, from the till.
-- Dispensing.
-- Reading what is already on the terminal.
+- The browser page may still be open.
+- Nothing that needs to read or write the server can complete.
 
 ### 5.2 What does not
 
-- Anything that needs a **fresh** piece of information: the medicine
-  catalogue as it is on the server, a customer's current balance, a new
-  price.
-- Sending a sale to the server.
+- Selling and taking payment.
+- Dispensing.
+- Looking up current stock, prices or customer balances.
+- Printing a receipt for a new sale.
 
-### 5.3 What happens to a sale made offline
+### 5.3 What to do
 
-The sale sits in the terminal's **outbox** and is sent when the network
-comes back. You do not have to do anything — it syncs itself.
+1. Stop using the till and tell your manager.
+2. Switch to the shop's paper process.
+3. Do not retry a payment or sale repeatedly while the error shows.
+4. When the connection returns, re-enter paper sales once through the normal
+   till flow; check the invoice list first so nothing is entered twice.
 
-Until it syncs:
-
-- The receipt shows **"Pending sync — provisional receipt"** with a
-  local reference.
-- The invoice number is **not** final. The server assigns it after the
-  sync.
-- The stock is deducted on the terminal, and the server is told about it
-  when the sync happens.
-
-> **If the same medicine is sold on two terminals while the network is
-> down**, the system allows a small over-sale rather than refusing the
-> second sale — a customer standing at the counter is not going to be
-> told "no" because another till has the stock. The system records the
-> over-sale and flags it, and it is reconciled when the network returns.
-
-### 5.4 Checking the sync
-
-**Settings → Sync** shows:
-
-- whether the terminal is online,
-- how many sales are still waiting to be sent,
-- any **conflicts** — two terminals changed the same thing.
-
-A conflict is **not** resolved automatically. Your manager reviews it.
-A conflict on a sale usually means the same medicine was sold on two
-terminals; the system has already kept the money and flagged the stock.
-
-### 5.5 When the network comes back
-
-Nothing is required. Watch the pending count on **Settings → Sync** fall
-to zero. If it does not fall within a few minutes, tell your manager.
+> There is **no provisional receipt and no local sale queue**. A sale is real
+> only after the server confirms it and the receipt shows the final invoice
+> number.
 
 ---
 
@@ -503,44 +481,21 @@ your manager rather than borrowing somebody else's account.
 
 ---
 
-## 8. The devices
+## 8. Security and shared terminals
 
-**Settings → Devices**. The shop's terminals, and what each may do.
+There are no registered devices, device keys or offline permissions in the
+current system. The shop computer and terminal browsers are protected by
+normal account security:
 
-| What the device says | What it means |
-|---|---|
-| **Pending approval** | It has been registered but nobody with authority has approved it. It cannot sell. |
-| **Active** | It is approved and working. |
-| **Revoked** | It has been taken out of service. It cannot sync, and the staff sessions on it have been ended. |
-| **Offline: Not allowed** | It works normally, but it cannot sell while the network is down. |
-| **Offline: Allowed** | It can sell while the network is down. Sales are held locally and synced later. |
-
-### If a terminal is lost or stolen
-
-Tell your manager **immediately**. They will **Revoke** it.
-
-Revoking does three things:
-
-1. The terminal is refused at the door — it cannot sync.
-2. Its offline permission is turned off.
-3. **Every staff session signed in on it is ended.** This is the part
-   that matters: without it, whoever holds the terminal could keep
-   selling with a session that is still valid.
-
-> **Revoking cannot be undone.** The terminal has to be registered again,
-> so that the revocation stays on the record. That is deliberate — a
-> revocation you can quietly undo is not a revocation.
-
-### If a device key was seen by somebody else
-
-Tell your manager. They will **Rotate key**, which issues a new key and
-kills the old one. The terminal keeps its approval; only the credential
-changes.
-
-> **Rotating the key is not the same as revoking.** It is the right
-> answer for a key that was exposed — a screenshot, a support call — and
-> the wrong answer for a lost terminal, because whoever holds the
-> terminal can still present the old key until it is re-keyed in person.
+- Each staff member signs in with their own account. Never share an account
+  or leave a signed-in browser unattended.
+- Sign out when you step away from the counter. Sessions expire after 30
+  minutes idle and after 12 hours absolute.
+- If a terminal or browser is lost or suspected compromised, tell your
+  manager immediately; disable the account or change the password, which
+  revokes the active sessions.
+- Only the minimum data is stored in the browser: the theme and UI locale.
+  Sales, clinical notes and attachments are never cached in the browser.
 
 ---
 
@@ -606,8 +561,10 @@ trail.
 
 ### A sale seems to have vanished
 
-Look at **Settings → Sync**. A sale that was made offline is **pending**
-until it syncs, and it is listed there. It is not lost.
+Check **Sales → Invoices** for the invoice number. A sale is saved only after
+the server confirmed it; if the screen showed an error, it was not recorded.
+Tell your manager with the time and the customer details so the transaction
+can be checked.
 
 ### Everything is slow
 
@@ -628,10 +585,6 @@ is a recorded, attributed action.
 
 | The word | What it means |
 |---|---|
-| **Provisional receipt** | A sale made offline. It is real and safe; it has not reached the server yet. |
-| **Sync** | Sending what the terminal held to the server. |
-| **Outbox** | The list of things the terminal is holding to send. |
-| **Conflict** | Two terminals changed the same thing. A person resolves it. |
 | **Void** | Undo a sale that was rung up by mistake, before it printed. |
 | **Return** | Give back a completed sale. It is a **new** transaction. |
 | **Reversal** | Undo a posted expense or income entry. The original stays. |
@@ -646,8 +599,6 @@ is a recorded, attributed action.
 | **Batch override** | Selling a different batch than the one the system picked. Pharmacist or Manager, and it is recorded. |
 | **Quarantine** | A batch that must not be sold — recalled, or under investigation. |
 | **Register** | The cash drawer for a shift, and the record of what went through it. |
-| **Device key** | The secret a terminal presents. Shown once. |
-| **Revoke** | Take a terminal out of service, permanently. |
 
 ---
 
@@ -659,14 +610,13 @@ is a recorded, attributed action.
 | "May I refund this to cash?" | The manager |
 | "May I change this price?" | The manager |
 | "May I see the clinical note?" | The pharmacist |
-| "May I open offline selling on this terminal?" | The manager |
-| "This terminal is lost." | The manager, **immediately** |
+| "This terminal or browser was lost or compromised." | The manager, **immediately** |
 | "The stock does not match." | The manager or the inventory clerk |
 | "Do I post the count or leave it as a draft?" | The manager or the inventory clerk |
 | "The transfer was dispatched but never received." | The manager or the inventory clerk |
 | "May I give this discount on a quotation?" | The manager |
 | "I cannot sign in." | The manager |
-| "The network is down." | The manager — but the till still works, so keep selling |
+| "The network is down." | The manager — switch to paper; the till is online-only |
 
 > **When in doubt, sell the medicine and ask afterwards.** A customer
 > waiting at the counter is a customer who may go elsewhere. Every

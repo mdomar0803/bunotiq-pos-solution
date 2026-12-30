@@ -24,7 +24,7 @@ import {
   Shuffle,
   Ticket,
 } from "lucide-react";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 
 const methodIcons: Record<string, LucideIcon> = {
   cash: Banknote,

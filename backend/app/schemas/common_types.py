@@ -6,7 +6,7 @@ means rejecting reserved names such as `.test` and doing a DNS lookup.
 
 Both behaviours are wrong for this system:
 
-- A BunotiQ install is **local-first**. It runs on one shop computer, it
+- A BunotiQ install is **self-hosted**. It runs on one shop computer, it
   has **no mail server**, and the owner may use an address on a domain
   that only resolves on the local network — or on a reserved name such as
   `.test`, which is exactly what the documentation uses for the example

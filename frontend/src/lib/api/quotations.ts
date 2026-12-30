@@ -23,7 +23,7 @@
  * conversion cannot post two sales.
  */
 
-import { get, patch, post } from "@/lib/offline/api";
+import { get, patch, post } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDate,

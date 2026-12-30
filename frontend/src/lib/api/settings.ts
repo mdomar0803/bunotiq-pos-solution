@@ -12,7 +12,7 @@
  * are gated on a permission the till does not hold.
  */
 
-import { del, get, patch, post, put } from "@/lib/offline/api";
+import { del, get, patch, post, put } from "@/lib/api/client";
 
 /** The pharmacy's business settings. */
 export type BusinessSettings = {

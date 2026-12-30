@@ -18,7 +18,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { useDashboard } from "@/components/dashboard/dashboard-provider";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatCurrency } from "@/lib/format";
 import { weekdayLabel } from "@/lib/api/dashboard";
 import { smoothPath } from "@/lib/chart";

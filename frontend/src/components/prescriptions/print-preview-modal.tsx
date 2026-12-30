@@ -15,7 +15,7 @@
  */
 
 import { Modal } from "@/components/inventory/modal";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import type { PrescriptionPrintPayload } from "@/lib/api/prescriptions";
 import { formatDate, formatQuantity } from "@/lib/format";
 

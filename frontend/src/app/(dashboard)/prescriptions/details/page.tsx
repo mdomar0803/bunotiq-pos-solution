@@ -44,7 +44,7 @@ import {
 import { DispensePrescriptionModal } from "@/components/prescriptions/dispense-prescription-modal";
 import { PrintPreviewModal } from "@/components/prescriptions/print-preview-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useDetail } from "@/hooks/use-resource";
 import {
   getPrescription,

@@ -40,9 +40,6 @@ SECURITY_EVENT_PASSWORD_RESET = "password_reset"  # noqa: S105 — an event name
 SECURITY_EVENT_PERMISSION_CHANGED = "permission_changed"
 SECURITY_EVENT_TWO_FACTOR_ENABLED = "two_factor_enabled"
 SECURITY_EVENT_TWO_FACTOR_FAILED = "two_factor_failed"
-SECURITY_EVENT_DEVICE_REGISTERED = "device_registered"
-SECURITY_EVENT_DEVICE_APPROVED = "device_approved"
-SECURITY_EVENT_DEVICE_REVOKED = "device_revoked"
 SECURITY_EVENT_RATE_LIMIT_HIT = "rate_limit_hit"
 
 # The severities.
@@ -72,7 +69,6 @@ async def record_audit(
     reason: str | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
-    device_id: uuid.UUID | None = None,
 ) -> AuditLog:
     """Write one row to the audit trail.
 
@@ -95,7 +91,6 @@ async def record_audit(
         reason=redact_reason(reason),
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
         correlation_id=get_correlation_id(),
         occurred_at=_now(),
     )
@@ -123,7 +118,6 @@ async def record_security_event(
     identifier: str | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
-    device_id: uuid.UUID | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> SecurityEvent:
     """Write one row to the security event log."""
@@ -135,7 +129,6 @@ async def record_security_event(
         identifier=identifier,
         ip_address=ip_address,
         user_agent=user_agent,
-        device_id=device_id,
         event_metadata=redact(metadata) if metadata else {},
         occurred_at=_now(),
     )

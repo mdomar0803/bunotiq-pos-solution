@@ -190,7 +190,6 @@ async def _sale_summary(
         sale_number=sale.sale_number,
         status=sale.status,
         payment_status=sale.payment_status,
-        source=sale.source,
         customer=customer_ref,
         location={
             "id": sale.location_id,
@@ -307,9 +306,8 @@ async def create_sale(
     Everything happens in **one** transaction. On any failure the whole
     transaction rolls back and **zero rows** remain (spec §5.7).
 
-    A repeat of the same `Idempotency-Key` — or of the same
-    `local_sale_id` — returns the **original** sale with `200`, not a
-    second one.
+    A repeat of the same `Idempotency-Key` returns the **original** sale
+    with `200`, not a second one.
     """
     key = _require_idempotency_key(idempotency_key)
 
@@ -364,7 +362,6 @@ async def list_sales(
     location_id: Annotated[uuid.UUID | None, Query()] = None,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
-    source: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query()] = None,
     sort: Annotated[str, Query()] = "created_at",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -374,7 +371,7 @@ async def list_sales(
 
     The ledger the owner and the manager read. The filter set is the one
     the sales page needs: the status, the payment status, the customer,
-    the cashier, the location, the source and the sale number.
+    the cashier, the location and the sale number.
 
     `from` and `to` are **business dates** in the pharmacy's timezone
     (`Asia/Dhaka`), not UTC days, so a sale posted at 09:00 local belongs
@@ -396,8 +393,6 @@ async def list_sales(
         query = query.where(Sale.created_by == cashier_id)
     if location_id:
         query = query.where(Sale.location_id == location_id)
-    if source:
-        query = query.where(Sale.source == source)
     if search:
         query = query.where(Sale.sale_number.ilike(f"%{search.strip()}%"))
 
@@ -441,7 +436,6 @@ async def list_sales(
             sale_number=sale.sale_number,
             status=sale.status,
             payment_status=sale.payment_status,
-            source=sale.source,
             customer_name=(
                 customer_names.get(sale.customer_id) if sale.customer_id else None
             ),

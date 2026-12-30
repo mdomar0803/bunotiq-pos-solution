@@ -23,7 +23,7 @@
  * `422` rather than being quietly dropped.
  */
 
-import { get, patch } from "@/lib/offline/api";
+import { get, patch } from "@/lib/api/client";
 
 /** The pharmacy profile, as the server holds it. */
 export type PharmacyProfile = {

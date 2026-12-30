@@ -1,12 +1,9 @@
 /**
  * The API client.
  *
- * Every request carries the session cookie. A **sync** request also
- * carries the device credential — `X-Device-Key` — because the server
- * answers a push only for a registered, approved, offline-enabled device.
+ * Every request carries the session cookie. Mutating requests also carry
+ * the double-submit CSRF token from the readable cookie.
  */
-
-import { getDeviceKey } from "@/lib/db/meta";
 
 export const API_BASE = "/api/v1";
 
@@ -41,31 +38,18 @@ export class ApiError extends Error {
     this.params = params;
     this.details = details;
   }
-
-  /** Whether the device has been revoked and must purge its cache. */
-  get isRevoked(): boolean {
-    return this.code === "device.revoked";
-  }
-
-  /** Whether the request failed because the network is down. */
-  get isOffline(): boolean {
-    return this.code === "network.unreachable";
-  }
 }
 
 /** The error raised when the request never reached the server. */
-export const OFFLINE_ERROR_CODE = "network.unreachable";
+export const NETWORK_ERROR_CODE = "network.unreachable";
 
 /** The headers every request carries. */
-async function baseHeaders(extra?: HeadersInit): Promise<Headers> {
+function baseHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
 
   // The session cookie. `credentials: "include"` on the request carries it.
   const csrf = readCookie(CSRF_COOKIE_NAME);
   if (csrf) headers.set("X-CSRF-Token", csrf);
-
-  const deviceKey = await getDeviceKey();
-  if (deviceKey) headers.set("X-Device-Key", deviceKey);
 
   return headers;
 }
@@ -127,15 +111,14 @@ async function fetchResponse(
   try {
     response = await fetch(url, {
       ...rest,
-      headers: await baseHeaders(rest.headers),
+      headers: baseHeaders(rest.headers),
       credentials: "include",
     });
   } catch {
-    // The request never reached the server. The caller treats this as
-    // "offline" and keeps the operation in the outbox.
+    // The request never reached the server.
     throw new ApiError(
       0,
-      OFFLINE_ERROR_CODE,
+      NETWORK_ERROR_CODE,
       "The server could not be reached.",
     );
   }

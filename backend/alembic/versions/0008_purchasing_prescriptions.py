@@ -43,7 +43,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "0008_purchasing_prescriptions"
-down_revision: str | Sequence[str] | None = "0007_sync_operations_and_scopes"
+down_revision: str | Sequence[str] | None = "0006_batch_override_permission"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

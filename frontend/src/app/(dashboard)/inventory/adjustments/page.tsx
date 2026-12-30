@@ -32,7 +32,7 @@ import {
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
 import { NewAdjustmentModal } from "@/components/inventory/new-adjustment-modal";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   ADJUSTMENT_TYPES,

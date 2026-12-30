@@ -11,9 +11,7 @@ the medicine master, barcodes and unit conversions) and the Stock reads
 (batches, the stock projection and the movement ledger). Phase 4 adds the
 Sales group (sales, sale items, payments and returns), the Customers group
 (customers, groups and the customer ledger) and the tenders the till
-accepts. Phase 5 adds the Sync group (`sync_operations`, `sync_cursors`
-and `device_data_scopes`) — the server's record of the offline outbox.
-Phase 6 adds the Purchasing and Prescriptions groups. Phase 7 adds the
+accepts. Phase 6 adds the Purchasing and Prescriptions groups. Phase 7 adds the
 Finance group's remaining three tables — `expenses`, `income_entries` and
 `financial_transactions` — the register sessions, movements and the
 financial ledger the reports read. Phase 9 adds the **three stock write
@@ -48,8 +46,6 @@ from app.models.categories import Category
 from app.models.customer_groups import CustomerGroup
 from app.models.customer_transactions import CustomerTransaction
 from app.models.customers import Customer
-from app.models.device_data_scopes import DeviceDataScope
-from app.models.devices import Device
 from app.models.dispensing_items import DispensingItem
 from app.models.dispensings import Dispensing
 from app.models.expenses import Expense
@@ -102,8 +98,6 @@ from app.models.stock_movements import StockMovement
 from app.models.stock_transfer_items import StockTransferItem
 from app.models.stock_transfers import StockTransfer
 from app.models.suppliers import Supplier
-from app.models.sync_cursors import SyncCursor
-from app.models.sync_operations import SyncOperation
 from app.models.tax_rules import TaxRule
 from app.models.units import Unit
 
@@ -123,8 +117,6 @@ __all__ = [
     "Customer",
     "CustomerGroup",
     "CustomerTransaction",
-    "Device",
-    "DeviceDataScope",
     "Dispensing",
     "DispensingItem",
     "Expense",
@@ -179,8 +171,6 @@ __all__ = [
     "StockTransfer",
     "StockTransferItem",
     "Supplier",
-    "SyncCursor",
-    "SyncOperation",
     "TaxRule",
     "TimestampAndUpdateMixin",
     "TimestampMixin",

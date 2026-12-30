@@ -376,11 +376,6 @@ async def create_dispensing(
 
     sale_request = SaleCreateRequest(
         customer_id=effective_customer,
-        # The sale's own source vocabulary is `online` / `offline`. A
-        # dispense is an **online** sale — the prescription path has no
-        # offline queue, because a prescription is a clinical record that
-        # the pharmacist holds.
-        source="online",
         prescription_id=prescription.id,
         items=[
             SaleItemInput(

@@ -30,7 +30,7 @@ import {
   SelectField,
   TextField,
 } from "@/components/settings/form-controls";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import {
   TAX_TYPES,
   createTaxRule,

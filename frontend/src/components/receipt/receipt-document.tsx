@@ -28,7 +28,7 @@
  * receipt that is a paisa out is a receipt the shop cannot defend.
  */
 
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import type { PaperSize, Receipt, ReceiptItem } from "@/lib/api/receipt";
 import { cn } from "@/lib/utils";
 

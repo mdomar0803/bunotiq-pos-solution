@@ -28,7 +28,7 @@ import { Pagination } from "@/components/inventory/pagination";
 import { MethodCell } from "@/components/finance/method-cell";
 import { AddExpenseModal } from "@/components/finance/add-expense-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   EXPENSE_CATEGORIES,

@@ -17,7 +17,7 @@
 import { useState, type FormEvent } from "react";
 import { CalendarDays } from "lucide-react";
 import { ActionButton } from "@/components/ui/action-button";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 
 type ReportFiltersProps = {
   /** The window's start, `YYYY-MM-DD`. */

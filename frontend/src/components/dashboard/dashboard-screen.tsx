@@ -32,7 +32,7 @@ import { CategoryDonut } from "@/components/dashboard/category-donut";
 import { RecentSales } from "@/components/dashboard/recent-sales";
 import { TopSelling } from "@/components/dashboard/top-selling";
 import { ExpiryAlerts } from "@/components/dashboard/expiry-alerts";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatDate, formatQuantity } from "@/lib/format";
 
 export function DashboardScreen() {

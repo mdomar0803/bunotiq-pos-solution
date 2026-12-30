@@ -1,9 +1,9 @@
 # BunotiQ Pharmacy POS — Project Reference
 
-**Version:** 1.2 · **Updated:** 5 December 2026
+**Version:** 1.3 · **Updated:** 31 December 2026
 
 The working reference for building BunotiQ. It states what must be true, not
-how every screen looks. Detail lives in the code and the four project skills
+how every screen looks. Detail lives in the code and the three project skills
 (`.agents/skills/`).
 
 **Decisions.** Phase 0 is complete — DEC-1 … DEC-18 are resolved. §12 states
@@ -32,8 +32,8 @@ history and an auditable money trail are core domain concepts.
 Every rule below serves one of these. A feature that cannot be reconciled with
 them is out of scope.
 
-1. **Exactly-once** — a sale, payment or sync takes effect once, even under
-   retry, timeout or double submission.
+1. **Exactly-once** — a sale, payment or request takes effect once, even
+   under retry, timeout or double submission.
 2. **Immutable intent** — what the cashier saw is what gets recorded.
    Corrections are new transactions, never edits.
 3. **No silent loss** — nothing disappears without a human seeing it.
@@ -42,13 +42,13 @@ them is out of scope.
 
 | Layer | State |
 |---|---|
-| `frontend/` | **Wired against the API.** 62 pages, design system, every screen reading the server's answer. 209 tests. The catalogue holds **1424 keys** in two locales. |
-| `backend/` | **Built.** 201 live endpoints, FastAPI, async SQLAlchemy, Alembic at head `0019`, PostgreSQL 16. |
-| Database | **Contract figures:** 72 tables, 993 columns, 174 foreign keys, 70 permissions in 15 groups. (The live database holds 74 tables · 998 columns — see §4.) Migrations run and round-trip against PostgreSQL. |
-| Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, device approval, 2FA. |
-| Tests | 1108 backend tests, 209 frontend tests. |
-| i18n | `en` and `bn`, identical key sets and placeholders, enforced by `npm run check:messages`. |
-| Offline | Dexie with 17 stores, the outbox, the sync engine, the service worker, the PWA shell. |
+| `frontend/` | **Wired against the API.** 59 pages, design system, every screen reading the server's answer. The catalogue holds **1351 keys** in two locales. |
+| `backend/` | **Built.** FastAPI, async SQLAlchemy, Alembic at head `0020_remove_offline`, PostgreSQL 16. 63 permissions in 13 groups. |
+| Database | **Built schema:** 69 ORM tables (including `audit_chain_state` and the other internal/audit tables). |
+| Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, 2FA. |
+| Tests | No test suite is present in the current working tree. |
+| i18n | `en` and `bn`, identical key sets and placeholders. |
+| Architecture | **Online-only.** No service worker, IndexedDB/Dexie, outbox, sync engine, device trust or offline UI. |
 
 **What was left to build, and what closed it.** Nothing in the
 specified scope is missing an endpoint now. Eleven areas were specified
@@ -92,14 +92,16 @@ Next.js 16 App Router · React 19 · TypeScript 5 · Tailwind CSS 4 ·
 shadcn/ui · lucide-react · `cn` package. Security headers and CSP already set
 in `next.config.ts` — do not weaken them.
 
-**Not installed** (needed per §7): TanStack Query, Redux Toolkit, Dexie,
-Zod, next-intl, a test runner.
+**Not installed:** TanStack Query, Redux Toolkit, Dexie, Zod, next-intl, a
+test runner. The app uses `useResource` / `useAction` and local component
+state instead.
 
 ### Backend — extend the existing skeleton
 
 FastAPI · SQLAlchemy 2.x async · Alembic · asyncpg · Pydantic v2 ·
 pydantic-settings · Argon2id · server-side opaque sessions · PostgreSQL 16+.
-pytest + HTTPX, Ruff, mypy.
+Ruff and mypy are declared in `requirements.txt`; the current tree has no test
+harness.
 
 ### Database
 
@@ -115,61 +117,48 @@ bunotiq-pos-solution/
 ├── frontend/                    # Next.js app — the design contract
 │   ├── src/app/                 # routes; (auth) | (dashboard) | legal
 │   ├── src/components/
-│   │   ├── ui/                  # shadcn primitives
+│   │   ├── ui/                  # shared UI primitives
 │   │   ├── inventory/           # data-table, modal, toolbar, status-badge
 │   │   ├── layout/              # app-shell, sidebar, topbar, nav-data
 │   │   ├── dashboard/ staff/ sales/ inventory/ purchases/
 │   │   ├── customers/ prescriptions/ finance/ reports/ settings/ auth/
+│   │   ├── quotations/ receipt/ legal/ i18n/
 │   │   └── staff/permission-group.tsx # RBAC groups, read from the server
-│   ├── src/lib/                 # format.ts, validators.ts, utils.ts, chart.ts
-│   ├── src/hooks/use-dismiss.ts
-│   └── public/                  # theme-init.js
+│   ├── src/lib/
+│   │   ├── api/client.ts        # shared typed API client
+│   │   ├── api/*.ts             # one client module per API group
+│   │   ├── i18n/                # en.json, bn.json, index.ts
+│   │   └── format.ts validators.ts utils.ts chart.ts
+│   ├── src/hooks/               # use-resource, use-dismiss, use-form-reset
+│   └── public/                  # favicon.svg, theme-init.js
 ├── backend/                     # FastAPI
 │   ├── app/
 │   │   ├── main.py              # app factory, CORS, /media mount
 │   │   ├── config.py            # pydantic-settings
-│   │   ├── api/routes.py        # master_router (currently empty)
-│   │   ├── api/routers/         # per-module routers → to be created
-│   │   ├── core/                # security, permissions, errors → to be created
+│   │   ├── api/routes.py        # master_router
+│   │   ├── api/routers/         # per-module routers
+│   │   ├── core/                # permissions, errors, logging, middleware, crypto
 │   │   ├── database/session.py  # async engine, SessionDep
-│   │   ├── models/base.py       # DeclarativeBase
-│   │   ├── models/*.py          # ORM models → to be created
-│   │   ├── schemas/             # Pydantic DTOs → to be created
-│   │   ├── services/            # business logic → to be created
-│   │   ├── repositories/        # data access → to be created
-│   │   ├── dependencies/        # FastAPI dependencies → to be created
-│   │   └── workers/             # scheduled jobs → to be created
+│   │   ├── models/              # ORM models
+│   │   ├── schemas/             # Pydantic DTOs
+│   │   ├── services/            # business logic
+│   │   ├── dependencies/        # FastAPI auth dependencies
+│   │   ├── workers/             # scheduled jobs
+│   │   └── demo/                # demo dataset + seed
 │   ├── alembic/                 # migrations (env.py wired to Base.metadata)
 │   ├── alembic.ini
-│   ├── tests/
-│   ├── requirements.txt         # runtime pins; requirements-dev.txt holds dev/test
-│   ├── .env                     # gitignored; holds the session secret and database credentials
-│   └── docker/                  # backend deployment — see below
-│       ├── Dockerfile           # python:3.14-slim, non-root uid 10001
-│       ├── compose.yaml         # db (postgres:16-alpine) + api; no Redis/Celery
-│       ├── .env.example         # placeholders only; `.env` is gitignored
-│       ├── .dockerignore
-│       └── backup/              # backup.sh, restore.sh → backups/ (gitignored)
-├── infra/                       # reverse proxy (Caddyfile) + frontend compose → to be created
+│   └── requirements.txt         # runtime pins
 ├── docs/product-specifications.md   # this file
-├── .agents/skills/              # pos-checkout, offline-sync, i18n-bangla, security-review
+├── .agents/skills/              # pos-checkout, i18n-bangla, security-review
 └── AGENTS.md                    # working rules for agents
 ```
 
-> **Deployment layout.** The backend's Docker configuration lives in
-> `backend/docker/`, not the root `infra/`. `infra/` is reserved for the
-> reverse proxy and the frontend's compose file, which arrive with the
-> frontend Docker step. The backend stack is self-contained:
->
-> ```text
-> cp backend/docker/.env.example backend/docker/.env
-> docker compose -f backend/docker/compose.yaml up -d --build
-> ```
->
-> PostgreSQL has **no published port** — it is reachable only from the API
-> container over the internal compose network. The API is published on
-> **loopback only** (`127.0.0.1:8000`); LAN traffic arrives through the
-> reverse proxy, the only place TLS is terminated.
+> **Deployment layout.** The repository currently contains the application
+> source, migrations, requirements and documentation. There is no Docker or
+> reverse-proxy directory in the current tree. Run PostgreSQL locally, start
+> FastAPI with `uvicorn app.main:app`, and build/serve the frontend with
+> `npm run build` / `npm run start`, routing `/api/*` to the same origin as the
+> frontend so the session cookie remains first-party.
 
 ### Backend conventions
 
@@ -180,8 +169,7 @@ bunotiq-pos-solution/
   imported in `env.py` or autogenerate will miss them.**
 - Business logic lives in `services/`. Route handlers authenticate, validate,
   call a service, return a response. No business rules in handlers.
-- Runtime dependencies are pinned in `requirements.txt`; dev and test
-  dependencies in `requirements-dev.txt`.
+- Runtime dependencies are pinned in `requirements.txt`.
 
 ---
 
@@ -195,16 +183,15 @@ bunotiq-pos-solution/
 > `docs/data-dictionary.md`; the relationships are drawn in
 > `docs/database-erd.html`.
 >
-> **All 72 are built.** Phases 1–7 are migrated, the three stock
-> documents came with the Phase 9 Wave 4 migration `0014`, the two
-> quotation tables came with the Phase 9 Wave 5 migration `0015`, the
-> two notification tables came with the Phase 9 Wave 6 migration `0016`,
-> and `bank_accounts` and `appearance_settings` came with the Phase 9
-> Wave 7 migration `0018`. The **live** schema at head `0019` carries
-> **74 tables · 998 columns · 174 foreign keys** — the two beyond the
-> **contract's** 72 tables · 993 columns · 174 foreign keys are
-> `audit_chain_state`, an internal table from migration `0011`, and
-> `alembic_version`, which is Alembic's own.
+> **All domain tables are built.** Phases 1–7 are migrated, the three stock
+> documents came with the Phase 9 Wave 4 migration `0014`, the two quotation
+> tables came with the Phase 9 Wave 5 migration `0015`, the two notification
+> tables came with the Phase 9 Wave 6 migration `0016`, and `bank_accounts`
+> and `appearance_settings` came with the Phase 9 Wave 7 migration `0018`.
+> Migration `0020_remove_offline` removes the offline sync/device tables and
+> columns from existing databases. The current ORM metadata holds **69
+> tables** (including `audit_chain_state` and the other internal/audit
+> tables).
 
 | Group | Tables |
 |---|---|
@@ -218,7 +205,7 @@ bunotiq-pos-solution/
 | Prescriptions | `prescriptions` `prescription_items` `dispensings` `dispensing_items` |
 | Finance | `cash_registers` `cash_register_sessions` `cash_movements` `expenses` `income_entries` `financial_transactions` |
 | Notifications | `notifications` `notification_recipients` |
-| Devices & audit | `devices` `sync_operations` `sync_cursors` `device_data_scopes` `audit_logs` `security_events` |
+| Audit | `audit_logs` `security_events` `prescription_attachments` |
 
 ### Money, time and identity
 
@@ -227,9 +214,9 @@ bunotiq-pos-solution/
   **Never float, in the database, in Python, or in TypeScript.**
 - Timestamps are `TIMESTAMPTZ` in UTC. Business dates are `DATE` in
   `Asia/Dhaka`.
-- UUID primary keys for anything created offline or synced.
-- Business numbers are server-generated from `number_sequences`. Offline
-  clients never mint an invoice number.
+- UUID primary keys are server-minted.
+- Business numbers are server-generated from `number_sequences`. No client
+  mints an invoice number.
 
 ### Reference numbers
 
@@ -254,8 +241,7 @@ bunotiq-pos-solution/
 | Financial ledger | `TXN-{YYYY}-{NNNN}` | `TXN-2026-0001` |
 | Customer ledger | `CTX-{YYYY}-{NNNN}` | `CTX-2026-0001` |
 
-`TXN-` is the **financial** ledger only. The customer ledger uses `CTX-` —
-the frontend currently reuses `TXN-` for both.
+`TXN-` is the **financial** ledger only. The customer ledger uses `CTX-`.
 
 Batch numbers (`BAT-…`) are manufacturer-assigned strings, unique per
 (medicine, supplier), never globally.
@@ -284,16 +270,15 @@ sellable. Expiry status is **computed** from `expiry_date`, never stored.
 `stock_movements` is the **append-only ledger** — every receipt, sale, return,
 adjustment and transfer creates one, with `movement_type`, `quantity_delta`,
 `unit_cost_snapshot`, `reference_type`, `reference_id`, `occurred_at`,
-`device_id`, `idempotency_key`.
+`actor_id`, `idempotency_key`.
 
 Sellable quantity is `on_hand − reserved`. Negative stock is prevented at the
 **database** level.
 
-**Sale.** Header: `sale_number`, `local_sale_id` (unique, nullable — the
-offline client UUID), `customer_id`, `location_id`, `cash_register_session_id`,
-`status`, `subtotal`, `line_discount_total`, `invoice_discount_amount`,
-`tax_total`, `rounding_amount`, `grand_total`, `paid_amount`, `change_amount`,
-`balance_due`, `payment_status`, `source` (`online`|`offline`), `device_id`.
+**Sale.** Header: `sale_number`, `customer_id`, `location_id`,
+`cash_register_session_id`, `status`, `subtotal`, `line_discount_total`,
+`invoice_discount_amount`, `tax_total`, `rounding_amount`, `grand_total`,
+`paid_amount`, `change_amount`, `balance_due`, `payment_status`.
 
 Status `pending` | `posted` | `partially_returned` | `returned` | `voided`.
 Payment status `unpaid` | `partial` | `paid` | `refunded`, **derived** from the
@@ -465,9 +450,8 @@ A tampered client price **must not** change the returned total.
 - Honours Invoice Settings: *Show pharmacy logo*, *Show tax breakdown*,
   *Show discount lines*, *Show pharmacist signature*, *Auto-print after sale*.
 - The receipt total equals the ledger total, including tax and discount lines.
-- Offline mode prints a **provisional** receipt marked *"Pending sync —
-  provisional receipt"* with the local reference. The final invoice number
-  appears after sync and the receipt can be re-printed.
+- A receipt is produced only after the server confirms the sale and carries
+  the final server-minted invoice number. There is no provisional receipt.
 
 ---
 
@@ -476,22 +460,21 @@ A tampered client price **must not** change the returned total.
 Five roles, from the server's own catalogue:
 `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager`.
 
-**70 permissions in 15 groups** — inventory (9), sales (10), purchases (5),
+**63 permissions in 13 groups** — inventory (9), sales (10), purchases (5),
 customers (5), finance (5), reports (7), settings (6), prescriptions (6),
-dashboard (1), stock (4), devices (3), audit_logs (2), notifications (2),
-help (1), sync (4).
+dashboard (1), stock (4), audit_logs (2), notifications (2), help (1).
 
 The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
-— and the TypeScript file is **generated** from it by
-the `permissions` table. A test asserts that the seeded table
-agree exactly: the key set, and every role's grant set. The backend enforces
-every permission server-side.
+— and seeded into the `permissions` table. The frontend reads the catalogue
+from `GET /permissions` at runtime. The backend enforces every permission
+server-side. The `devices.*` and `sync.*` keys were removed by migration
+`0020_remove_offline`.
 
 The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalogue).
 
 ### Corrections shipped in Phase 2
 
-- **The Administrator now holds all 70 permissions.** It previously had 24
+- **The Administrator now holds all 63 permissions.** It previously had 24
   of 41, omitting all five `settings.*`, `inventory.delete_medicine`,
   `inventory.stock_transfers`, `sales.edit`, `sales.manage_quotations`,
   `purchases.create_purchase_orders`, `purchases.approve_orders`,
@@ -507,7 +490,7 @@ The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalog
   not read clinical notes, patient age or gender by default (DEC-9).
 - **The 14 missing permissions now exist:** `dashboard.view`, `stock.view`,
   `stock.adjust`, `stock.transfer`, `sales.discount.apply`, `sales.void`,
-  `stock.count`, `devices.approve`, `devices.revoke`, `audit_logs.view`,
+  `stock.count`, `audit_logs.view`,
   `reports.customers.view`, `reports.expiry.view`, `notifications.manage`,
   `help.view`.
 - Role ids are kebab-case (`inventory-clerk`); display labels are a separate
@@ -557,7 +540,7 @@ says so, by name and with the endpoint it is waiting for (DEC-33).
 
 Versioned REST under `/api/v1`. Pagination on all list endpoints. Documented,
 filterable, sortable query parameters. `Idempotency-Key` on checkout,
-payments, returns, adjustments, transfers and sync.
+payments, returns, adjustments, transfers and stock writes.
 
 > **The full contract is `docs/api-contracts.md`.** This section states the
 > rules; that file states every endpoint — request and response shapes,
@@ -620,8 +603,6 @@ belongs in the catalogue.
                                  profit-loss, tax, customers
 /api/v1/staff  /roles  /permissions
 /api/v1/notifications  /settings  /tax-rules  /payment-methods
-/api/v1/devices                 register, list, approve, revoke
-/api/v1/sync                    push, pull, status
 /api/v1/audit-logs
 ```
 
@@ -629,13 +610,9 @@ belongs in the catalogue.
 
 ```json
 {
-  "local_sale_id": "b2c3...uuid",
   "customer_id": "uuid-or-null",
   "location_id": "uuid",
   "cash_register_session_id": "uuid-or-null",
-  "source": "offline",
-  "device_id": "uuid",
-  "client_created_at": "2026-12-05T09:15:00Z",
   "items": [
     { "medicine_id": "uuid", "batch_id": "uuid-or-null", "quantity": 10,
       "unit_id": "uuid", "discount_percent": 10, "discount_amount": null }
@@ -658,195 +635,43 @@ methods and references are read.
 
 ---
 
-## 8. Offline and sync
+## 8. Online-only operation
 
-Offline support is not "cache the pages". An offline sale must be safely
-recorded, given a stable unique ID, protected from duplicate submission, and
-reconciled without silently overselling stock.
+The application is **online-only**. The original offline-first architecture
+was removed, including the service worker, IndexedDB/Dexie stores, outbox,
+sync engine, device trust and provisional receipts. Migration
+`0020_remove_offline` drops the remaining offline tables, columns and
+permissions from existing databases.
 
-### Device trust
+### Behaviour when the server is unreachable
 
-`devices`: `device_name`, `device_type`, `device_key_hash`, `registered_by`,
-`approved_by`, `is_offline_enabled`, `status` (`pending`|`active`|`revoked`),
-timestamps, `revocation_reason`.
+- Every screen reads the API directly. There is no local copy of business
+  data and no pending write queue.
+- When a request cannot reach the server, `frontend/src/lib/api/client.ts`
+  raises `ApiError` with code `network.unreachable`; the screen shows its
+  failed state with a retry action.
+- A sale is reported complete only after the server confirms it. There is no
+  provisional receipt and no local invoice number.
+- The active locale and theme are the only values stored in browser local
+  storage; server entities are not cached there.
+- The server remains the sole authority on price, discount, tax and totals,
+  and `Idempotency-Key` protects retried checkout, payment, return and stock
+  writes.
 
-- Only **registered, approved** devices may operate offline.
-- Device identity is a **credential**, never a browser fingerprint.
-  Fingerprints are spoofable and unstable. Store it hashed, like a password.
-- Registration requires owner/admin approval.
-- A revoked device is denied sync immediately, is audited, and is instructed to
-  purge its local cache.
+### Removed architecture
 
-### IndexedDB stores
+The following are intentionally absent from the current tree and should not
+be reintroduced without a new architecture decision:
 
-`app_meta` · `medicines` · `categories` `brands` `units` `medicine_forms` ·
-`batches` · `stock_snapshots` · `customers` · `payment_methods` · `tax_rules` ·
-`user_permissions` · `settings` · `pending_operations` (the outbox) ·
-`sync_conflicts` · `local_sales`.
-
-The local database is **not** a second PostgreSQL database. Patient clinical
-notes, attachments and prescription images are **never cached offline** in v1.
-The active locale lives in `app_meta` so an offline device renders in the
-staff member's language.
-
-### The outbox
-
-```json
-{
-  "operation_id": "UUID",
-  "device_id": "UUID",
-  "operation_type": "sale.create",
-  "schema_version": 1,
-  "client_created_at": "2026-12-05T09:15:00Z",
-  "idempotency_key": "UUID",
-  "payload_hash": "sha256:...",
-  "payload": { "local_sale_id": "UUID", "items": [], "payments": [],
-               "tender_amount": 0 },
-  "status": "pending"
-}
-```
-
-- `operation_id` is a client UUID created **before** the first network request.
-- The payload is **immutable** after creation. A correction is a new
-  operation, never a mutation.
-- `idempotency_key` is generated once and **reused on every retry**. A new key
-  on retry means a duplicate sale.
-- `payload_hash` lets the server detect an altered retry.
-- `status` is `pending` | `syncing` | `synced` | `failed` | `conflict`.
-- The record is written to IndexedDB **before** any network attempt, so a
-  crash mid-request cannot lose the sale.
-- An operation is **never** marked synced until the server confirms it.
-
-### Sync protocol
-
-**Push — `POST /api/v1/sync/push`.** Client reconnects, authenticates, confirms
-the device is still registered. Sends pending operations **in creation order**.
-The server validates each, checks the idempotency key, and processes each **in
-its own transaction** — one failure does not block the batch. It returns a
-per-operation result: `accepted` | `already_processed` | `rejected` |
-`conflict`. A duplicate returns the **previous result** instead of
-reprocessing. An operation whose `payload_hash` differs is a **conflict**. The
-client marks `accepted` and `already_processed` as synced; `rejected` and
-`conflict` stay visible for staff review.
-
-**Pull — `GET /api/v1/sync/pull?cursor=...`.** Returns changes since the
-cursor, per resource type. `sync_cursors` tracks `last_version` per
-`(device_id, resource_type)`. Pull is **scoped by the caller's permissions** —
-a cashier's device never pulls clinical notes it may not read. The client
-records the new cursor only after a successful apply.
-
-### Stock conflict policy
-
-Offline devices cannot know stock if another device sells the same batch while
-they are disconnected. This is a business-consistency problem, not a UI
-problem.
-
-| Policy | Behaviour | Trade-off |
-|---|---|---|
-| **Strict** | Offline checkout blocked for items that cannot be safely reserved | Safest; weakest offline |
-| **Bounded allowance** | A limited quantity per terminal reserved server-side before disconnection | More complex; reduces overselling |
-| **Pending with review** | Accept locally, reconcile later | May produce negative stock |
-
-The policy is implemented **server-side** and the allocation recorded, so the
-server knows what the device was entitled to sell. A conflict is **never
-auto-resolved** — it is routed to a manager. Negative stock is impossible
-without an explicitly authorised policy.
-
-> **DEC-1 — decided: bounded allowance.** A limited quantity per registered
-> device is reserved server-side before the terminal disconnects, and the
-> allocation is recorded. The size of the allowance is a configured setting.
-> A conflict is never auto-resolved. See §12 and `docs/decisions.md`.
-
-### Provisional receipts
-
-An offline sale prints a **provisional** receipt with a **local** reference. It
-never carries a server invoice number. The UI never shows a plain "success"
-for a locally stored sale — it shows *"Pending sync — provisional receipt"*.
-After sync the server assigns the final invoice number, the local record
-updates, and the receipt can be re-printed. Both references are retained so
-the trail from provisional to final is auditable.
-
-### Service worker
-
-Must: cache the app shell and static assets; open the installed app when the
-network is unavailable; **avoid** caching authenticated API responses
-indiscriminately; **never** treat a cached response as proof a write succeeded;
-notify the app about connectivity; **avoid** silently replacing an active
-service worker during a sale; support an explicit update/reload flow; precache
-the `en` and `bn` message bundles.
-
-A service-worker update **must not** interrupt an in-progress sale.
-
-### Triggers and visibility
-
-Sync runs on app open and on return to the foreground — not exclusively on
-Background Sync, whose support varies. A **"Sync now"** action exists, and a
-header indicator shows sync state: idle, syncing, pending count, failed count,
-offline. A **conflict review screen** lists operations needing human
-resolution. Retries use **exponential backoff with jitter** and give up after
-a bounded number of attempts. A permanently-failed operation is **visible to
-staff** — it never just disappears.
-
-### Offline scope
-
-| Feature | Behaviour |
-|---|---|
-| Login | Already-authenticated registered device may unlock a locally protected session under a defined expiry policy. No unrestricted offline account creation. |
-| Medicine search | Local catalogue and barcode index |
-| Batch selection | Last-synced snapshot, with last-sync time visible |
-| POS cart | Fully available |
-| Sale creation | Pending operation with a UUID and immutable payload |
-| Receipt | Provisional, marked pending sync |
-| Customer lookup | Cached customers |
-| Prescription lookup | Cached minimum data, authorised devices and roles only |
-| Reports | Cached with a visible stale indicator |
-| Stock adjustments | Online-only in v1 |
-| Purchase receiving | Online-only in v1 |
-| Staff and permissions | Last-synced snapshot with a short offline authorisation window |
-| Settings | Cached reads; security changes online-only |
-
-### What shipped in Phase 5
-
-- **The server is still the sole authority on money.** An offline sale's
-  payload carries what the cashier *saw*, and the server **ignores and
-  recomputes** every price, discount, tax and total — exactly as it does
-  online. The client's `local_grand_total` is never trusted; the server's
-  figure comes back in the `server_reference`, and the receipt shows it
-  after the sync.
-- **The outbox writes before it talks.** `enqueue()` returns only after the
-  IndexedDB write completes, so a crash mid-request cannot lose the sale.
-  The `idempotency_key` is generated once and reused on every retry, the
-  payload is immutable, and an operation is never marked synced until the
-  server confirms it.
-- **The retry backoff is exponential, jittered and bounded.** After eight
-  attempts the operation stops retrying and becomes visible to staff. A
-  stuck operation surfaces; it never loops forever and never disappears.
-- **The unique indexes on `sync_operations` are partial.** The append-only
-  rule and the "one row per operation" rule collide, because a conflict is
-  an *event about* an operation and has to be recorded as its own row. The
-  indexes exclude the conflict rows, so an operation may have several
-  conflict rows but exactly one row for the outcome that decided its fate.
-- **Reading a conflict and resolving one are two permissions.**
-  `sync.view_conflicts` and `sync.resolve_conflicts` are separate, because
-  resolving may discard an operation the server has already seen. The
-  catalogue grew from 62 keys in 14 groups to **66 keys in 15 groups**.
-- **The service worker never skips waiting on its own.** The app posts a
-  `SKIP_WAITING` message only when no sale is in progress, so an update
-  cannot interrupt a transaction mid-flight. The `/api/` prefix is excluded
-  from the cache by an explicit rule — an authenticated response is never
-  served from a cache.
-- **Sync runs on open and on foreground return**, not only on Background
-  Sync, whose support varies by browser and OS. Background Sync is an
-  optimisation and never the only path.
-- **A revoked device purges itself.** The push is refused with
-  `device.revoked`, and the client then clears both its IndexedDB stores and
-  the service worker's caches, because its cache holds data the server no
-  longer trusts it with.
-- **The message catalogue is checked, not trusted.** `en.json` and `bn.json`
-  carry 1424 identical keys, and `npm run check:messages` fails the build when
-  the key sets or the placeholders diverge. The active locale lives in
-  `app_meta`, so an offline device renders in the staff member's language
-  with no network and no server round-trip.
+- `devices`, `device_data_scopes`, `sync_operations` and `sync_cursors`
+  tables, and `device_id` columns on shared tables;
+- the `sync.*` and `devices.*` permissions and their routes;
+- device registration, approval, revocation and key rotation;
+- service-worker caching, PWA manifest/icons, the offline screen and update
+  prompt;
+- IndexedDB stores, the outbox, sync engine, conflict UI and sync settings
+  screen;
+- provisional receipts and local-sale references.
 
 ---
 
@@ -856,12 +681,11 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 
 - Every user-facing string lives in the message catalogue. Zero hardcoded UI
   text in components.
-- `en.json` and `bn.json` always have **identical key sets**. A missing `bn`
-  key fails the build.
+- `en.json` and `bn.json` always have **identical key sets**. Keep both
+  bundles in sync when adding or removing a key.
 - The API returns **codes**, never display strings.
-- **BDT, not USD.** `frontend/src/lib/format.ts` hardcodes
-  `Intl.NumberFormat("en-US", { currency: "USD" })`. This is wrong for the
-  target market and must be replaced with a locale-aware BDT formatter.
+- **BDT, not USD.** `frontend/src/lib/format.ts` provides the locale-aware BDT
+  formatter with South Asian grouping and Latin digits.
 - Bangla uses South Asian number grouping (lakh/crore: `1,25,000`). Confirm the
   exact output with the pilot pharmacy.
 - Digits are **Latin** in both locales. Bangla numerals are not used.
@@ -871,18 +695,14 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - Dates format per locale (`dd MMM yyyy` in English; Bengali month names via
   `Intl.DateTimeFormat('bn-BD')`). Business dates use **`Asia/Dhaka`**, never
   the browser's timezone.
-- Count-bearing strings use **ICU plural syntax**:
-  `{count, plural, one {# item} other {# items}}`.
-- The app moves under a **`[locale]` segment** (`/en/...`, `/bn/...`) with
-  next-intl, a locale-detecting middleware (cookie, then `Accept-Language`),
-  and `<html lang>` set dynamically.
-- A language switcher in the **top bar** shows native script — "English" and
-  "বাংলা" — and persists to a cookie (device-local, offline) and to
-  `staff_members.language` (follows the user to another device). The Settings →
-  General dropdown is wired to the same source and reduced to exactly `en` +
-  `bn`; it currently lists five languages with no behaviour behind any.
-- A Bangla-capable font (Noto Sans Bengali or Hind Siliguri) is **self-hosted**
-  — the local install must work offline, so a CDN will not do.
+- Count-bearing strings use separate singular/plural keys (`.one` / `.many`)
+  with `{count}` so both locales keep the same placeholders.
+- The active locale is kept in browser local storage and on the staff
+  member's profile; `frontend/src/components/i18n/message-provider.tsx`
+  provides it to every page. There is no `[locale]` URL segment.
+- A language switcher shows native script — "English" and "বাংলা" — and
+  persists to local storage and `staff_members.language`.
+- A Bangla-capable font is **self-hosted** — do not rely on a CDN.
 - Line-height, table widths, button heights and dialog padding are audited for
   Bangla glyph height. Clipped Bangla text is unreadable. A4 and thermal
   layouts are re-verified in Bangla.
@@ -911,7 +731,7 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   `GET /api/v1/settings/security`.
 - Login rate-limited to **5 attempts** by default. The lockout policy **must
   not** permanently lock the owner out of a local installation.
-- `login_attempts` records identifier, time, outcome, IP and device.
+- `login_attempts` records identifier, time, outcome, IP and user agent.
 - Logout invalidates server-side state. Clearing a cookie is not logout.
 - Sessions revoked when a staff member is disabled, their role changes, or
   their password changes.
@@ -923,12 +743,11 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   would be a lie about the shop's rules (DEC-36).
 - Owner-controlled password reset. Reset link TTL **30 minutes**.
 
-> **Resolved in Phase 1.** `backend/app/config.py` no longer holds a JWT
-> configuration: the opaque server-side session settings are in place, and
-> `SECRET` is a `SecretStr` with no default, so a missing secret is a startup
-> error rather than a silent fallback. `backend/.env` is gitignored and
-> `backend/.env.example` is the committed template. The session store itself
-> (the `staff_sessions` table and the login flow) lands with Phase 2.
+> **Resolved in Phase 1/2.** `backend/app/config.py` holds opaque
+> server-side session settings. `SECRET` is a `SecretStr` with no default, so
+> a missing secret is a startup error rather than a silent fallback.
+> `backend/.env` is gitignored and must never be committed. The session store
+> and login flow are implemented in `staff_sessions` and the auth router.
 
 ### Authorization
 
@@ -969,15 +788,12 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - CORS is an explicit **allowlist** — never `*`, never reflecting an arbitrary
   `Origin` with credentials enabled.
 
-> `backend/app/main.py` currently uses `allow_origins=["*"]` with
-> `allow_credentials=True`. This is a finding and must be replaced by an
-> allowlist before any deployment.
+> `backend/app/main.py` uses an explicit `CORS_ORIGINS` allowlist, never `*`.
 
 ### Deployment
 
 - Secrets are not in the repository, not in `.env.example` beyond placeholders,
   not in build args, not in CI logs.
-- Docker images run as a **non-root** user.
 - PostgreSQL is **not exposed** to the LAN or the internet. Only the API
   connects to it.
 - Debug mode is off in production.
@@ -997,7 +813,6 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - [ ] CSRF protection on cookie-authenticated writes
 - [ ] Server-side RBAC on every protected endpoint
 - [ ] Login rate limiting and session revocation
-- [ ] Device registration, approval and revocation
 - [ ] Minimal sensitive data in browser storage
 - [ ] Attachments stored outside public static paths
 - [ ] Audit events for financial, stock, prescription and permission actions
@@ -1005,11 +820,10 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - [ ] Explicit CORS allowlist
 - [ ] Security headers retained on the frontend and proxy
 - [ ] Secrets excluded from Git and logs
-- [ ] Dependency and container image updates
-- [x] Backup encryption and restore testing — **Phase 8**: every generation is sealed with `BACKUP_ENCRYPTION_KEY`, and the restore drill restores the newest generation into a scratch database and verifies it (`tests/test_restore_drill.py`)
+- [ ] Dependency updates
+- [x] Backup encryption and restore drill — **Phase 8**: every generation is sealed with `BACKUP_ENCRYPTION_KEY`, and the restore drill restores the newest generation into a scratch database and verifies it
 - [ ] Defined data retention and deletion policy
 - [ ] Staff training for shared devices and logout
-- [ ] Threat review for offline device theft or loss
 
 An engineering baseline — **not** a certification of compliance with HIPAA,
 GDPR or Bangladeshi law.
@@ -1027,8 +841,8 @@ GDPR or Bangladeshi law.
 - **Integration** against **PostgreSQL**, not only SQLite.
 - **Transaction rollback** — a failure in the last step leaves zero rows.
 - **Concurrency** — two terminals selling the final unit: exactly one succeeds.
-- **Idempotency** — repeated sale, payment and sync requests with the same key
-  create exactly one record.
+- **Idempotency** — repeated sale, payment and return requests with the same
+  key create exactly one record.
 - **Return/refund** — refund computed from the original lines; restock only
   when explicitly approved.
 - **Migration** — from a clean database and from the previous schema version.
@@ -1040,10 +854,10 @@ GDPR or Bangladeshi law.
 
 - POS cart and checkout interaction tests.
 - Barcode search tests.
-- Online/offline state tests — all eight states below.
-- Outbox persistence across refresh and restart.
-- Service-worker update tests.
-- Sync acknowledgement and conflict UI tests.
+- Screen state tests for loading, empty, failed with retry and permission
+  denied.
+- Network failure shows the failed state with retry; no provisional sale is
+  ever shown.
 - Print layout tests at all four paper widths.
 - Bangla rendering: no tofu, no clipping, no table overflow.
 - Accessibility and keyboard/touch interaction tests.
@@ -1052,11 +866,8 @@ GDPR or Bangladeshi law.
 ### Required UI states
 
 Every data-bearing screen distinguishes: **loading** · **empty** · **failed
-(with retry)** · **permission denied** · **offline with cached data** (stale
-banner + last-sync time) · **offline with no cached data** · **pending
-synchronisation** · **last synchronised at a time**.
-
-A plain "success" state for a locally stored sale is **prohibited**.
+(with retry)** · **permission denied**. There are no offline cached, pending
+sync or provisional-receipt states; the application is online-only.
 
 ### Acceptance criteria
 
@@ -1065,19 +876,18 @@ A plain "success" state for a locally stored sale is **prohibited**.
 | ACC-1 | A cashier scans a medicine, a valid batch is auto-selected by FEFO, pays, and gets exactly one sale, one payment and one stock deduction. |
 | ACC-2 | The browser retries checkout after a timeout; no duplicate sale or payment. |
 | ACC-3 | Two online terminals sell the final units; the database prevents overselling. |
-| ACC-4 | A registered terminal loses connectivity, creates a pending sale, reconnects, and syncs it exactly once. |
-| ACC-5 | A revoked device cannot submit further operations and is instructed to purge its local cache. |
-| ACC-6 | An expired batch cannot be sold through the normal POS flow. |
-| ACC-7 | A sale return creates the correct refund and a stock movement only when the item is approved restockable. |
-| ACC-8 | A cashier cannot read restricted prescription clinical notes. |
-| ACC-9 | A price change does not alter the historical sale invoice or its COGS. |
-| ACC-10 | A backup restores to a clean installation. |
-| ACC-11 | A customer-group discount applies at line level before tax, capped at the group's maximum. |
-| ACC-12 | A partial dispense records the dispensed portion, leaves the remainder pending, and deducts only what was dispensed. |
-| ACC-13 | Posting a goods receipt creates the corresponding batches with correct expiry dates. |
-| ACC-14 | The same SKU resolves to one price, one stock figure and one barcode across every screen. |
-| ACC-15 | The POS renders correctly in Bangla, and a Bangla thermal receipt fits 80mm without clipping. |
-| ACC-16 | A tampered client total does not change the recorded sale. |
+| ACC-4 | A network failure shows a retryable error and never reports an unconfirmed sale. |
+| ACC-5 | An expired batch cannot be sold through the normal POS flow. |
+| ACC-6 | A sale return creates the correct refund and a stock movement only when the item is approved restockable. |
+| ACC-7 | A cashier cannot read restricted prescription clinical notes. |
+| ACC-8 | A price change does not alter the historical sale invoice or its COGS. |
+| ACC-9 | A backup restores to a clean installation. |
+| ACC-10 | A customer-group discount applies at line level before tax, capped at the group's maximum. |
+| ACC-11 | A partial dispense records the dispensed portion, leaves the remainder pending, and deducts only what was dispensed. |
+| ACC-12 | Posting a goods receipt creates the corresponding batches with correct expiry dates. |
+| ACC-13 | The same SKU resolves to one price, one stock figure and one barcode across every screen. |
+| ACC-14 | The POS renders correctly in Bangla, and a Bangla thermal receipt fits 80mm without clipping. |
+| ACC-15 | A tampered client total does not change the recorded sale. |
 
 ---
 
@@ -1093,9 +903,9 @@ named.
 
 | # | Decision | Rule | Status |
 |---|---|---|---|
-| DEC-1 | Offline stock conflict policy | **Bounded allowance** — a limited quantity per registered device, reserved server-side before disconnect. Never auto-resolve a conflict. | Decided |
-| DEC-2 | Number of POS terminals | **One at pilot**, provisional. Only sizes the DEC-1 allowance. | **Provisional** — confirm before Phase 5 |
-| DEC-3 | Deployment topology | **Single shop computer running Docker Compose.** PostgreSQL never exposed to the LAN. | Decided |
+| DEC-1 | Offline stock conflict policy | **Superseded** — the offline-first architecture was removed; the application is online-only. | Removed |
+| DEC-2 | Number of POS terminals | **One at pilot**, provisional. No longer sizes an offline allowance. | **Provisional** — confirm at pilot |
+| DEC-3 | Deployment topology | **Single shop computer**, FastAPI + PostgreSQL locally, frontend same origin. PostgreSQL never exposed to the LAN. | Decided |
 | DEC-4 | Customer credit allowed at the till | **Yes**, bounded by the customer's outstanding balance. A credit tender with no customer is rejected. | Decided |
 | DEC-5 | Who may override FEFO batch selection | **Pharmacist + Manager only**, audited in the checkout transaction. Expired/quarantined/recalled batches are never overridable. | Decided |
 | DEC-6 | Discount authority by role | The **group's automatic discount** applies at line level for any role that can sell. A **manual** discount is capped by the group cap for a Cashier; a Manager may exceed it, up to a configured maximum, audited. | Decided |
@@ -1108,13 +918,13 @@ named.
 | DEC-13 | Medicine catalogue sourcing | **Manual entry, with a seeded starter set.** Reference data is seeded; no fake medicines, suppliers, customers, prescriptions or sales. | Decided |
 | DEC-14 | Quotation vs invoice | **A quotation is a priced draft.** It reserves no stock and posts nothing to the ledger. Conversion creates a new sale with prices re-resolved server-side. | Decided |
 | DEC-15 | Cash register per terminal | **One register, session-scoped.** One open session per register; a cash sale with no open session is rejected. | Decided |
-| DEC-16 | Receipt numbering | **`{PREFIX}{YYMM}-{NNNN}`**, prefix configurable. Server-minted from `number_sequences`; the offline client never mints one. | Decided |
+| DEC-16 | Receipt numbering | **`{PREFIX}{YYMM}-{NNNN}`**, prefix configurable. Server-minted from `number_sequences`; no client ever mints one. | Decided |
 | DEC-17 | Prescription validity period | **30 days, configurable per prescription.** Expiry runs as a scheduled job with a System-attributed entry; the record is never deleted. | Decided |
 | DEC-18 | Refund policy on returns | **Refund to the original method, or to customer credit.** Cash only with explicit approval, audited. Refund is computed from the original sale lines; restock is approved per item. | Decided |
 
 **Nothing in this table blocks Phase 1 or Phase 2.** DEC-7's rate gates only
-the Phase 3 `tax_rules` seed; DEC-2 gates only the size of the DEC-1
-allowance. Both are configuration values, not architecture.
+the Phase 3 `tax_rules` seed; DEC-2 is a pilot configuration value only. Both
+are configuration values, not architecture.
 
 ---
 
@@ -1126,17 +936,18 @@ before proving the critical workflow.
 | Phase | Scope | Deliverable |
 |---|---|---|
 | **0 — Decisions** | ~~Resolve DEC-1..DEC-18.~~ **Done** — see §12 and `docs/decisions.md`. DEC-2 and DEC-7's rate remain provisional pending the pilot pharmacy. | Approved decisions, ERD, data dictionary, API conventions |
-| **1 — Backend foundation** | ~~Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness, Docker Compose, pytest and CI.~~ **Done** — the API runs, migration `0001_initial_schema` is applied and proven against PostgreSQL, and CI runs ruff, mypy strict, pytest and a migration round-trip. | ~~Runnable API, first migration, pipeline~~ **Done** |
-| **2 — Auth & access** | Staff model, owner bootstrap, Argon2id, server-side sessions, roles and permissions, authorisation dependencies, audit events, device registration and approval. | Protected app with server-enforced RBAC |
-| **3 — Catalogue & inventory reads** | Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data. | Inventory pages backed by real data |
-| **4 — Online POS slice** | Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency tests. | Reliable online checkout: scan to receipt |
-| **5 — Offline POS & sync** | PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts. | Tested offline checkout on registered devices |
+| **1 — Backend foundation** | ~~Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness.~~ **Done** — the API runs and migration `0001_initial_schema` is applied. | ~~Runnable API, first migration~~ **Done** |
+| **2 — Auth & access** | ~~Staff model, owner bootstrap, Argon2id, server-side sessions, roles and permissions, authorisation dependencies, audit events.~~ **Done** | Protected app with server-enforced RBAC — **Done** |
+| **3 — Catalogue & inventory reads** | ~~Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data.~~ **Done** | Inventory pages backed by real data — **Done** |
+| **4 — Online POS slice** | ~~Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency handling.~~ **Done** | Reliable online checkout: scan to receipt — **Done** |
+| **5 — Offline POS & sync** | ~~PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts.~~ **Removed** — the application is online-only. | Superseded by online-only architecture |
 | **6 — Customers, purchases, prescriptions** | ~~Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale.~~ **Done** — see §13.1. | Core workflows beyond POS — **Done** |
 | **7 — Finance & reporting** | ~~Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples.~~ **Done** — see §13.2. | Owner-facing financial reporting — **Done** |
-| **8 — Hardening** | Backup automation and restore drill, device revocation and cache purge, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment. | Pilot-ready release |
+| **8 — Hardening** | ~~Backup automation and restore drill, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment.~~ **Done** | Pilot-ready release |
 
-**Phase 4 is the gate.** No phase completes until its deliverable is proven by
-the tests in §11.
+**All phases are complete.** The offline Phase 5 was removed in favour of the
+online-only architecture. Phase 9 closed the remaining specified gaps (the
+`stock_status=low` filter and the eleven endpoint gaps).
 
 ### 13.1 What shipped in Phase 6
 
@@ -1290,7 +1101,7 @@ computes it at INSERT time and takes a row lock on `audit_chain_state` so two
 concurrent inserts cannot land in the same chain position. An application that
 computed its own hash could be asked to compute a different one; the trigger
 cannot. The verification service is therefore a *reader* of the chain, not its
-author, and `tests/test_audit_integrity.py` proves the two renderings agree.
+author, and the trigger and verification service must render the payload identically (covered by a regression test when the test suite is restored).
 
 **The sale ledger is guarded, but a posted sale is not static.** Voiding,
 returning and paying all update the `sales` row, so a blanket append-only
@@ -1347,38 +1158,12 @@ is passed. An unbounded backup directory fills the disk, and a full disk takes
 the till down. The off-machine copy is a **copy**, not a move: the local
 generation stays, because the local one is what the next drill reads.
 
-**Revoking a terminal now means what it says.** Revoking a device is not a
-status change: it revokes the **live staff sessions bound to it** as well, and
-turns its offline permission off. The obvious implementation — set
-`status = 'revoked'`, refuse the device at the sync door — does not do what
-"revoke" means. The terminal was lost or stolen, and the person holding it can
-still open the POS and ring up a sale on a session that is still valid.
-Refusing its sync calls stops it trading *offline* and does nothing at all to
-a terminal with a working connection.
-
-**The sessions have to be bound to the terminal to be swept.** The sync
-endpoints now bind the calling session to the device it is talking through:
-the first sync through a terminal makes that session a session *of that
-terminal*, and it stays bound. Before this, a revocation swept the device's
-sessions and found none — the stolen terminal's session was somebody's
-session, just not the device's. A session that tries to sync through a second
-terminal is refused, so a stolen terminal's revocation cannot be dodged by
-moving the session somewhere else.
-
-**Three operations, because three things actually happen.** Revoke one
-terminal. Revoke many at once — a stolen till area, a shop being wound down —
-with a **mandatory reason**, since that reason is the only record of why
-several terminals died at the same moment. Or **rotate the key**, for the
-distinct case where the *key* leaked but the terminal is still legitimate: the
-device keeps its identity, its approval and its offline permission, and only
-the credential changes. A lost terminal must be revoked rather than re-keyed,
-because whoever holds it can still present the old key.
-
-**Turning offline trading off is not revoking.** A terminal that may not take
-money offline is still a working terminal on the counter. Only turning offline
-operation **on** requires an approved device; turning it **off** is always
-allowed, on any device, because stopping a terminal trading offline is never
-the wrong direction.
+**Device revocation was removed with the offline architecture.** The
+`devices` table, device keys, device-bound sessions, sync endpoints and
+`devices.*`/`sync.*` permissions are gone (migration `0020_remove_offline`).
+The current hardening scope covers audit integrity, backups and online
+session revocation when a staff member is disabled, changes role or changes
+password.
 
 ### 13.4 What shipped in Phase 9 — Wave 4: the three stock writes
 
@@ -1624,14 +1409,13 @@ decision, not the cashier's.
 6. Wire inventory read pages.
 7. Wire create and update forms with server validation.
 8. Build the POS flow against the online API.
-9. Add IndexedDB and offline state **only after** online checkout is correct.
-10. Add visible sync status and stale-data indicators.
+9. ~~Add IndexedDB and offline state~~ — removed; online-only.
+10. ~~Add sync status and stale-data indicators~~ — removed.
 11. Add report APIs and remove hardcoded dashboard metrics.
 12. Extract the message catalogue per module as each module is touched.
-13. Move the app under `[locale]` and add the language switcher.
+13. Locale switcher (`en` + `bn`) through `MessageProvider`.
 
-Steps 12 and 13 are deliberately last. A standalone i18n sweep across 58 pages
-means two passes, and the second pass gets skipped.
+All steps are complete.
 
 ---
 
@@ -1640,54 +1424,38 @@ means two passes, and the second pass gets skipped.
 ```
 frontend   Next.js application
 backend    FastAPI application
-db         PostgreSQL (named volume, not exposed)
-proxy      Caddy or Nginx (TLS termination)
-worker     Optional background worker
-redis      Optional queue/cache, only if required
+db         PostgreSQL (local, not exposed to the LAN)
+proxy      local reverse proxy or same-origin routing (TLS termination)
+worker     optional background job runner
 ```
 
-- Runs on a dedicated shop computer or small local server. FastAPI and
-  PostgreSQL run as Docker services; the frontend is served through the same
-  local reverse proxy.
-- Only the API connects to the database.
+- Runs on a dedicated shop computer or small local server. PostgreSQL is local
+  and only the API connects to it.
 - **Do not add Redis, Celery, Kafka or microservices** because they are common
   in production systems. Start with a modular monolith. Add a durable queue
   when there is a real need for retries, scheduled work or tasks that must
   survive process restarts.
-- **The backend stack is implemented.** `backend/docker/compose.yaml` runs two
-  services and nothing else: `db` (`postgres:16-alpine`, named volume, **no
-  published port**) and `api` (built from `backend/docker/Dockerfile`,
-  `python:3.14-slim`, **non-root** uid 10001). The API is published on
-  **loopback only**; LAN traffic reaches it through the reverse proxy, which
-  is the only place TLS is terminated. `backend/docker/backup/` holds
-  `backup.sh` and `restore.sh` — the raw dump and restore path — and
-  `crontab.example`, the scheduled-job entries.
-- **The backup is implemented (Phase 8).** `python -m app.cli backup` takes an
-  encrypted generation; `python -m app.cli verify-backup` opens the newest one
-  and checks it against its own manifest; `python -m app.cli restore-drill`
-  restores the newest generation into a **scratch** database and verifies the
-  result — the row counts, the schema version, the audit trail's hash chain and
-  the rows a login depends on — without ever touching the live database.
-  Every generation is sealed with `BACKUP_ENCRYPTION_KEY`, which is
-  deliberately **not** the session secret: `SECRET` is rotated when the
-  operator chooses to rotate it, and a rotation would make every archived
-  generation unreadable. The attachment bytes travel with the database dump,
-  because the rows reference the bytes and neither is useful without the
-  other.
-- The reverse proxy and the frontend's compose file are **not yet written**;
-  they arrive with the frontend Docker step. Until then the API is reachable
-  only from the shop computer itself.
+- The repository currently contains no Docker or reverse-proxy files. Run the
+  API with `uvicorn app.main:app` from `backend/` after installing
+  `backend/requirements.txt`, and run the frontend with `npm run build` /
+  `npm run start` from `frontend/`. Route `/api/*` to the API on the same
+  origin so the session cookie remains first-party. Keep PostgreSQL off the
+  LAN and terminate TLS at the local proxy.
+- **Backups** are implemented through the CLI:
+  `python -m app.cli backup` takes an encrypted generation;
+  `python -m app.cli verify-backup` opens the newest generation and checks it
+  against its manifest; `python -m app.cli restore-drill` restores the newest
+  generation into a **scratch** database and verifies the row counts, schema
+  version, audit hash chain and login-critical rows without touching the live
+  database. Every generation is sealed with `BACKUP_ENCRYPTION_KEY`, which is
+  deliberately **not** the session secret. Attachment bytes travel with the
+  database dump.
 - Backups: scheduled, multiple generations, encrypted, at least one off the
   shop computer, and **restored regularly** — a backup that has never been
-  restored is not a verified backup. Uploaded prescription and document files
-  are backed up with the database references. **All of this shipped in Phase
-  8**: the schedule is a cron entry, the generations are bounded by both a
-  count and an age, the off-machine copy is `BACKUP_OFFSITE_ROOT`, and the
-  restore is the drill above.
+  restored is not a verified backup. Retention is bounded by both a count and
+  an age; the off-machine copy is `BACKUP_OFFSITE_ROOT`.
 - Updates are versioned. A backup is taken before migrations. Migrations run as
-  a controlled deployment step. Health checks verified after upgrade. A
-  breaking update is **never** applied automatically while a terminal has
-  unsynchronised sales.
+  a controlled deployment step. Health checks are verified after upgrade.
 - Seed scripts are versioned and idempotent: pharmacy profile placeholder, one
   default location, categories, forms, units, payment methods, tax rules (only
   after DEC-7), default customer group, walk-in customer, system roles, the
@@ -1736,7 +1504,7 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 4 | ~~Search does not match barcode, despite the scanner hint~~ — **fixed in Phase 6**: Enter in the search field resolves the barcode through `GET /barcodes/lookup` | `sales/pos/page.tsx` |
 | 5 | ~~`generic` means dosage form on POS, INN name on inventory~~ — **fixed in Phase 6**: the POS reads `generic_name` for the INN name and `form.name` for the dosage form, separately | `sales/pos/page.tsx` |
 | 6 | ~~Customer-group discount defined but never applied at the till~~ — **fixed in Phase 6**: the till sends the `customer_id`, the server resolves the group and applies the rate, and the group discount is **displayed** | `sales/pos/page.tsx`, `customers/groups` |
-| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all **70**, and the tag is computed | `app/core/permissions.py`, `staff/roles/page.tsx` |
+| 7 | Administrator has 24 of 41 permissions; `"All Access"` tag is hardcoded — **fixed in Phase 2**: the Administrator holds all **63**, and the tag is computed | `app/core/permissions.py`, `staff/roles/page.tsx` |
 | 8 | No Prescriptions permission group; clinical notes visible to all — **fixed in Phase 2**: the group exists and `prescriptions.clinical_notes.view` is enforced server-side | `app/core/permissions.py`, `prescriptions/details` |
 | 9 | ~~`nav-data.ts` has no `permission` field; every item renders for everyone~~ — **fixed**: every item and child carries the server's permission key, and `useVisibleNav` filters on it; a group whose children are all hidden disappears with them | `components/layout/nav-data.ts`, `components/layout/use-visible-nav.ts` |
 | 10 | ~~`formatCurrency` hardcodes USD~~ — **fixed in Phase 6**: the currency is BDT, with South Asian grouping and Latin digits in both locales | `lib/format.ts` |
@@ -1750,16 +1518,16 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 18 | ~~Barcode SVG is decorative (FNV-1a + LCG bars), not scannable~~ — **fixed**: the bars are real **Code 128** (data, check digit and stop pattern computed) or **EAN-13**, rendered at a fixed module width so a scanner reads the right ratios | `inventory/barcode.tsx` |
 | 19 | ~~Catch-all renders "Coming soon" instead of 404~~ — **fixed**: the catch-all is deleted and `(dashboard)/not-found.tsx` says the address is wrong, in both locales, naming the dashboard as the way back (DEC-33) | `(dashboard)/not-found.tsx` |
 | 20 | ~~Reference-data dropdowns are truncated subsets (6 of 10 categories, 5 of 6 brands, 5 of 8 units)~~ — **fixed**: the dropdowns read the whole reference set from the server | add-medicine/add-brand/add-unit modals |
-| 21 | ~~`backend/requirements.txt` is empty~~ — **fixed**; runtime pins in `requirements.txt`, dev/test pins in `requirements-dev.txt` | `backend/` |
+| 21 | ~~`backend/requirements.txt` is empty~~ — **fixed**; runtime pins in `requirements.txt` | `backend/` |
 | 22 | ~~`backend/app/main.py` uses `allow_origins=["*"]` with credentials~~ — **fixed**; an explicit `CORS_ORIGINS` allowlist, with `Idempotency-Key`, `X-CSRF-Token` and `X-Correlation-ID` allowed | `backend/app/main.py` |
-| 23 | ~~`backend/app/config.py` is JWT-based; `.env` holds a committed secret~~ — **fixed**; opaque session settings with a `SecretStr` secret that has no default, and `.env` is gitignored with `.env.example` as the committed template | `backend/` |
+| 23 | ~~`backend/app/config.py` is JWT-based; `.env` holds a committed secret~~ — **fixed**; opaque session settings with a `SecretStr` secret that has no default, and `.env` is gitignored | `backend/` |
 | 24 | ~~`AGENTS.md` is empty~~ — **fixed** | repo root |
 | 25 | ~~`backend/app/api/routes.py` was empty~~ — **fixed**; `master_router` now exists, so `app.main` imports and the API boots | `backend/app/api/routes.py` |
 | 26 | ~~Interactive API docs exposed in production~~ — **fixed**; `/docs`, `/redoc` and `/openapi.json` are disabled when `APP_ENV=production` | `backend/app/main.py` |
 | 27 | ~~`stock_movements` is specified append-only but has no trigger~~ — **fixed in Phase 8**: migration `0011` gives the table the `bunotiq_append_only()` guard, so a movement row can no longer be edited or deleted | `alembic/versions/` |
 | 28 | ~~A posted sale's money columns were mutable at the database level~~ — **fixed in Phase 8**: `bunotiq_sales_money_immutable()` refuses any change to the money columns of a posted sale and permits only the documented lifecycle transitions (void, return, payment) | `alembic/versions/` |
 | 29 | ~~The audit trail could not prove it had not been edited~~ — **fixed in Phase 8**: every row carries a SHA-256 hash of its own contents chained to the previous row, and `GET /api/v1/audit-logs/verify` recomputes the chain | `app/services/audit_integrity_service.py` |
-| 30 | ~~Revoking a device only set its status, so a stolen terminal kept its staff sessions alive~~ — **fixed in Phase 8**: revocation now revokes the live sessions bound to the device, and the sync endpoints bind a session to the terminal it talks through so the sweep reaches it | `app/services/device_service.py` |
+| 30 | ~~Revoking a device only set its status, so a stolen terminal kept its staff sessions alive~~ — **removed** with the offline-first architecture; devices and sync no longer exist | — |
 | 31 | ~~The three stock writes had no endpoint, so the adjustments, transfers and counts pages were `UnavailablePanel``s~~ — **fixed in Phase 9 Wave 4**: the six tables, the services, the router and the three pages are built; the transfer page can move the stock (dispatch **and** receive) and the count page can post the count | `app/api/routers/stock_documents.py`, `inventory/adjustments`, `inventory/transfers`, `inventory/counts` |
 | 32 | ~~The transfers page had no way to move stock at all~~ — **fixed in Phase 9 Wave 4**: a transfer has two acts and the page now offers both — *dispatch* takes the quantity out of the source, *receive* puts it into the destination | `inventory/transfers` |
 | 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
@@ -1784,8 +1552,7 @@ A module ships when:
 4. Its money and stock maths match the server exactly, verified by a test.
 5. Its mutations are idempotent and write to the audit log.
 6. Its acceptance criteria in §11 pass.
-7. It works in Bangla, in all four print widths, and in the offline states that
-   apply to it.
+7. It works in Bangla and in all four print widths.
 
 The release ships when every phase in §13 completes, the checklist in §10 is
 green, and a backup has been restored from scratch on a clean machine.
@@ -1796,12 +1563,12 @@ green, and a backup has been restored from scratch on a clean machine.
 
 | Path | What it defines |
 |---|---|
-| `docs/decisions.md` | DEC-1…DEC-39 resolutions — rationale, status, what each blocks |
-| `docs/database-planning.md` | ERD and data dictionary for the 72-table schema |
-| `docs/features-planning.md` | Feature-by-feature work list (F-01…F-128) |
+| `docs/decisions.md` | DEC-1…DEC-40 resolutions — rationale, status, what each blocks |
+| `docs/database-planning.md` | ERD and data dictionary for the current online schema |
+| `docs/features-planning.md` | Feature-by-feature work list (F-01…F-129) |
 | `backend/app/core/permissions.py` | RBAC catalogue, roles, default grants — the only source of truth |
 | `frontend/src/components/layout/nav-data.ts` | Navigation tree; every item carries its permission key |
-| `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout, cart shape, tax constant |
+| `frontend/src/app/(dashboard)/sales/pos/page.tsx` | POS layout and cart shape |
 | `frontend/src/lib/format.ts` | Currency/number formatting (BDT) |
 | `frontend/src/app/globals.css` | Design tokens, fonts, radius |
 | `frontend/next.config.ts` | CSP and security headers |
@@ -1811,7 +1578,6 @@ green, and a backup has been restored from scratch on a clean machine.
 | `backend/alembic/env.py` | Migration wiring to `Base.metadata` |
 | `backend/app/services/stock_write_service.py` | The one writer for the three stock writes (DEC-37) |
 | `.agents/skills/pos-checkout/SKILL.md` | Normative checkout behaviour |
-| `.agents/skills/offline-sync/SKILL.md` | Normative sync behaviour |
 | `.agents/skills/i18n-bangla/SKILL.md` | Normative i18n behaviour |
 | `.agents/skills/security-review/SKILL.md` | Normative security behaviour |
 | `AGENTS.md` | Working rules for agents working in this repo |

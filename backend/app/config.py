@@ -142,9 +142,6 @@ class SecuritySettings(BaseSettings):
     # every request would mean a database write per request.
     SESSION_TOUCH_INTERVAL_SEC: int = 60
 
-    # The header a registered terminal presents its credential in.
-    DEVICE_KEY_HEADER_NAME: str = "X-Device-Key"
-
     # Password policy (spec §10). All configurable.
     PASSWORD_MIN_LENGTH: int = 8
     PASSWORD_REQUIRE_UPPERCASE: bool = True
@@ -184,8 +181,7 @@ class CorsSettings(BaseSettings):
 
     # Headers the browser may send on a cross-origin request. `Idempotency-Key`
     # is required on the mutating endpoints (api-contracts §1.5) and the CSRF
-    # header on cookie-authenticated writes (spec §10). `X-Device-Key` carries
-    # the registered terminal's credential on the sync routes (spec §8).
+    # header on cookie-authenticated writes (spec §10).
     CORS_ALLOW_HEADERS: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "Accept",
@@ -194,7 +190,6 @@ class CorsSettings(BaseSettings):
             "Idempotency-Key",
             "X-CSRF-Token",
             "X-Correlation-ID",
-            "X-Device-Key",
         ]
     )
 
@@ -252,9 +247,9 @@ class BackupSettings(BaseSettings):
     archive sealed with a published key is not encrypted at all.
     """
 
-    #: Where the backup generations are written. The default sits beside the
-    #: Docker stack's `backups/` directory, which is gitignored.
-    BACKUP_ROOT: str = "./docker/backups"
+    #: Where the backup generations are written. The default is a
+    #: `backups/` directory beside the application, which is gitignored.
+    BACKUP_ROOT: str = "./backups"
 
     #: The key the backup archives are sealed with. A passphrase of any
     #: length; it is stretched with PBKDF2 into a Fernet key.
@@ -343,7 +338,7 @@ def get_settings() -> Settings:
     """Build the settings once and cache them.
 
     Cached so that the engine, the CORS middleware and the logger all read the
-    same instance. `get_settings.cache_clear()` is the test seam.
+    same instance. `get_settings.cache_clear()` rebuilds them.
     """
     return Settings()
 

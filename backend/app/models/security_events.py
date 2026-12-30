@@ -72,8 +72,6 @@ class SecurityEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
 
-    device_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
-
     # The column is named `metadata` in the data dictionary, but `metadata` is
     # reserved by SQLAlchemy's declarative base. The attribute is therefore
     # `event_metadata` and the column name is stated explicitly.

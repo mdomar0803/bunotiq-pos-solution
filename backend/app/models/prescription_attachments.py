@@ -7,8 +7,8 @@ the traversal vector.
 
 Files are served through an **authorising endpoint** that writes an audit
 row on every access (F-53). There is no static mount. Attachments are never
-cached offline: a prescription image is clinical material and must not
-survive on a device that has left the pharmacy.
+cached by clients: a prescription image is clinical material and must not
+survive on a browser that has left the pharmacy.
 """
 
 import uuid

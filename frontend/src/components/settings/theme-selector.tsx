@@ -23,7 +23,7 @@
 import { useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { cn } from "@/lib/utils";
 
 /** The theme choices. */

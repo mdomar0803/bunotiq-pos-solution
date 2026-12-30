@@ -120,9 +120,6 @@ class StockMovement(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     actor_id: Mapped[str | None] = mapped_column(
         ForeignKey("staff_members.id", ondelete="SET NULL"), nullable=True
     )
-    device_id: Mapped[str | None] = mapped_column(
-        ForeignKey("devices.id", ondelete="SET NULL"), nullable=True
-    )
 
     idempotency_key: Mapped[str | None] = mapped_column(String(128))
     notes: Mapped[str | None] = mapped_column(Text)

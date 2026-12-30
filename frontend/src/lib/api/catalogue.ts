@@ -16,7 +16,7 @@
  * "tablet" on one screen and "paracetamol" on another.
  */
 
-import { del, get, patch, post } from "@/lib/offline/api";
+import { del, get, patch, post } from "@/lib/api/client";
 import type { ReferenceRef } from "@/lib/api/types";
 
 /** One medicine category. */

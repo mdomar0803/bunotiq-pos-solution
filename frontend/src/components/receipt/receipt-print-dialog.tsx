@@ -20,7 +20,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2, Printer, TriangleAlert, X } from "lucide-react";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { ReceiptDocument } from "@/components/receipt/receipt-document";
 import { fetchReceipt, type Receipt } from "@/lib/api/receipt";
 

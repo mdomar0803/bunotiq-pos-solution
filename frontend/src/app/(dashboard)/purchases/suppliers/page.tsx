@@ -17,7 +17,7 @@ import { CustomerStat } from "@/components/customers/customer-stat";
 import { SupplierCard } from "@/components/purchases/supplier-card";
 import { AddSupplierModal } from "@/components/purchases/add-supplier-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listSuppliers, type Supplier } from "@/lib/api/purchasing";
 import { formatCurrency } from "@/lib/format";

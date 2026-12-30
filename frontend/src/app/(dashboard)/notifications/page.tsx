@@ -39,7 +39,7 @@ import { Toolbar, Select } from "@/components/inventory/toolbar";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   dismissNotification,

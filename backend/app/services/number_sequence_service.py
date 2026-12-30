@@ -1,7 +1,7 @@
 """The server-side business-number allocator.
 
 Every business document number is minted here, never by the client
-(data-dictionary §3.5). The offline client receives its number after sync.
+(data-dictionary §3.5). Numbers are allocated server-side from the sequence.
 
 The allocation takes a row lock (`SELECT ... FOR UPDATE`) so that two
 terminals never mint the same number. The lock is what makes the sequence

@@ -14,7 +14,7 @@
  * on.
  */
 
-import { get } from "@/lib/offline/api";
+import { get } from "@/lib/api/client";
 
 /** Who the receipt is from. */
 export type ReceiptShop = {
@@ -62,7 +62,6 @@ export type Receipt = {
   sale_number: string;
   status: string;
   payment_status: string;
-  source: string;
 
   /** Whether this is a reprinted receipt. */
   is_reprint: boolean;

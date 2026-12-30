@@ -20,7 +20,7 @@
  * that.
  */
 
-import { get, getText } from "@/lib/offline/api";
+import { get, getText } from "@/lib/api/client";
 import type { IsoDate, Money, Quantity } from "@/lib/api/types";
 
 // --- the kinds -----------------------------------------------------------------

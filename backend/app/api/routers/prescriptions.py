@@ -493,7 +493,7 @@ async def read_attachment(
     accounted for (F-53).
 
     The response is `no-store, private`: a prescription image is clinical
-    material and must not survive in a device's cache after the device has
+    material and must not survive in a client cache after the browser has
     left the pharmacy.
     """
     row, data = await attachment_service.read_attachment(

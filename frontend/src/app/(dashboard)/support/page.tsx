@@ -31,16 +31,15 @@ import {
   MessageSquare,
   Search,
   Settings,
-  ShieldCheck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionCard } from "@/components/dashboard/section-card";
 import { FilterChip } from "@/components/ui/filter-chip";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { cn } from "@/lib/utils";
 
-type FaqCategory = "signing-in" | "the-till" | "offline" | "money" | "devices";
+type FaqCategory = "signing-in" | "the-till" | "money";
 
 type Faq = {
   id: string;
@@ -54,9 +53,7 @@ type Faq = {
 const categories: { id: FaqCategory; key: string }[] = [
   { id: "signing-in", key: "support.category.signingIn" },
   { id: "the-till", key: "support.category.theTill" },
-  { id: "offline", key: "support.category.offline" },
   { id: "money", key: "support.category.money" },
-  { id: "devices", key: "support.category.devices" },
 ];
 
 const faqs: Faq[] = [
@@ -97,30 +94,6 @@ const faqs: Faq[] = [
     answer: "support.faq.voidReturn.answer",
   },
   {
-    id: "provisional",
-    category: "the-till",
-    question: "support.faq.provisional.question",
-    answer: "support.faq.provisional.answer",
-  },
-  {
-    id: "offline",
-    category: "offline",
-    question: "support.faq.offline.question",
-    answer: "support.faq.offline.answer",
-  },
-  {
-    id: "sync",
-    category: "offline",
-    question: "support.faq.sync.question",
-    answer: "support.faq.sync.answer",
-  },
-  {
-    id: "over-sale",
-    category: "offline",
-    question: "support.faq.overSale.question",
-    answer: "support.faq.overSale.answer",
-  },
-  {
     id: "reports",
     category: "money",
     question: "support.faq.reports.question",
@@ -134,15 +107,9 @@ const faqs: Faq[] = [
   },
   {
     id: "printer",
-    category: "devices",
+    category: "the-till",
     question: "support.faq.printer.question",
     answer: "support.faq.printer.answer",
-  },
-  {
-    id: "lost-device",
-    category: "devices",
-    question: "support.faq.lostDevice.question",
-    answer: "support.faq.lostDevice.answer",
   },
 ];
 
@@ -165,11 +132,6 @@ const quickLinks: {
     key: "support.link.settings",
     icon: Settings,
     tile: "bg-info/12 text-info ring-info/15",
-  },
-  {
-    key: "support.link.security",
-    icon: ShieldCheck,
-    tile: "bg-warning/12 text-warning ring-warning/15",
   },
 ];
 

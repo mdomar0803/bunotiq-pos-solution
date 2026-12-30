@@ -343,7 +343,7 @@ def _guard_quotation_lines() -> None:
     edited — refusing the delete first would make a draft uneditable.
 
     The function is re-declared with `CREATE OR REPLACE` so that this
-    migration is self-contained, the same way `0002`, `0007`, `0009`,
+    migration is self-contained, the same way `0002`, `0009`,
     `0011` and `0014` do it.
     """
     op.execute(

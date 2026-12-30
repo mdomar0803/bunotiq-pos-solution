@@ -17,7 +17,7 @@
 import type { ReactNode } from "react";
 import { Truck } from "lucide-react";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { formatCurrency } from "@/lib/format";
 import type { Supplier } from "@/lib/api/purchasing";
 

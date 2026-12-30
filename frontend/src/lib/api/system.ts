@@ -12,7 +12,7 @@
  * session.
  */
 
-import { get } from "@/lib/offline/api";
+import { get } from "@/lib/api/client";
 
 /** The versions, and whether they agree. */
 export type SystemVersion = {

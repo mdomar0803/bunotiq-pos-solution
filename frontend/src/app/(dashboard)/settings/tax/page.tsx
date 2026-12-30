@@ -29,7 +29,7 @@
 import { PageHeader } from "@/components/layout/page-header";
 import { ResourceState } from "@/components/ui/resource-state";
 import { TaxRules } from "@/components/settings/tax-rules";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listTaxRules } from "@/lib/api/tax-rules";
 

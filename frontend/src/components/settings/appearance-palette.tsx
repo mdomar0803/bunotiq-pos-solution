@@ -24,7 +24,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Loader2, Palette, TriangleAlert } from "lucide-react";
 import { ActionButton } from "@/components/ui/action-button";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { saveAppearance } from "@/lib/api/settings";
 import type { Appearance } from "@/lib/api/settings";
 

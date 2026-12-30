@@ -31,7 +31,7 @@ import {
 } from "@/components/purchases/status-tone";
 import { CreateReturnModal } from "@/components/purchases/create-return-modal";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   approvePurchaseReturn,

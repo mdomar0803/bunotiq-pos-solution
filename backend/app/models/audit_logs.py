@@ -64,8 +64,6 @@ class AuditLog(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
 
-    device_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
-
     # Ties related log lines together.
     correlation_id: Mapped[str | None] = mapped_column(String(64), index=True)
 

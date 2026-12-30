@@ -20,10 +20,10 @@ import {
   type ReportColumn,
 } from "@/components/reports/report-table";
 import { ResourceState } from "@/components/ui/resource-state";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { getReport, type ExpiryItemRow } from "@/lib/api/reports";
-import { formatCurrency, formatNumber } from "@/lib/format";
+import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
 export default function ExpiryReportsPage() {
   const { t, locale } = useMessages();
@@ -83,7 +83,7 @@ export default function ExpiryReportsPage() {
       align: "right",
       cell: (row) => (
         <span className="text-[13px] whitespace-nowrap text-body tabular-nums">
-          {formatNumber(row.quantity, locale)}
+          {formatQuantity(row.quantity, locale)}
         </span>
       ),
     },

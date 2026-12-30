@@ -1,14 +1,16 @@
 # BunotiQ Pharmacy POS — Database Planning
 
-**Version:** 1.0 · **Updated:** 8 December 2026
+**Version:** 1.1 · **Updated:** 31 December 2026
 
 The data model for BunotiQ. It is derived from `docs/product-specifications.md`
 §4 (domain model) and `docs/features-planning.md`, and it was the input to the
 first Alembic migration (Phase 1).
 
-**Status:** **implemented.** Every table in §2 is built and migrated; the
-database is at head `0019_integer_quantities`. The live figures are
-**74 tables · 998 columns · 174 foreign keys**.
+**Status:** **implemented, online-only.** Every table in §2 is built and
+migrated; the migration head is `0020_remove_offline`. The current domain
+model carries **68 tables · 935 columns · 162 foreign keys**; the four offline
+tables (`devices`, `sync_operations`, `sync_cursors`, `device_data_scopes`)
+and their columns were removed by `0020_remove_offline`.
 
 ---
 
@@ -29,14 +31,13 @@ These apply to every table in §3. They are not repeated per table.
 | Long text | `TEXT` | Notes, clinical notes, remarks |
 | Enum-ish | `VARCHAR(n)` + `CHECK` constraint | Stable lowercase codes, never free text |
 | Boolean | `BOOLEAN` | Defaults explicit, never `NULL` |
-| JSON | `JSONB` | Only where the shape is genuinely open (settings, sync payloads) |
+| JSON | `JSONB` | Only where the shape is genuinely open (settings, notification payloads) |
 
 ### Column conventions
 
 | Convention | Detail |
 |---|---|
 | Primary key | `id UUID PRIMARY KEY DEFAULT gen_random_uuid()` |
-| Offline-created rows | The client supplies the UUID; the server accepts it (see §4) |
 | Timestamps | `created_at`, `updated_at` — `updated_at` maintained by the app, not a trigger |
 | Soft delete | `deleted_at TIMESTAMPTZ NULL` on catalogue tables only. Financial tables are never soft-deleted |
 | Active flag | `is_active BOOLEAN NOT NULL DEFAULT true` on catalogue and staff tables |
@@ -59,7 +60,7 @@ Three tiers, enforced at the database level:
 
 | Tier | Tables | Enforcement |
 |---|---|---|
-| **Append-only** | `stock_movements`, `audit_logs`, `security_events`, `sync_operations` | `REVOKE UPDATE, DELETE` from the app role; insert-only grants |
+| **Append-only** | `stock_movements`, `audit_logs`, `security_events` | `REVOKE UPDATE, DELETE` from the app role; insert-only grants |
 | **Immutable after posting** | `sales`, `sale_items`, `sale_payments`, `customer_transactions`, `cash_movements`, `stock_adjustments`, `purchases`, `expenses`, `income_entries`, `financial_transactions` | Application rule; a `status` change to `voided`/`cancelled` is a new row in the reversal ledger, never an edit |
 | **Mutable** | `medicines`, `customers`, `staff_members`, `roles`, settings | Ordinary `UPDATE`, audited |
 
@@ -104,8 +105,7 @@ in every tier.
 
 ### Reference number generation
 
-All business numbers are minted server-side from `number_sequences`. The
-offline client never generates one.
+All business numbers are minted server-side from `number_sequences`. No client generates one.
 
 | Document | Format | Example |
 |---|---|---|
@@ -145,18 +145,15 @@ second record.
 
 ## 2. Table inventory
 
-**72 tables in 11 groups** — the 58 named in spec §4, plus 14 the features
-require. Every table is listed here; §3 details each one. The additions are
-marked ▲ and each is justified in its own section.
+**68 tables in 11 groups** — the 55 named in spec §4, plus 13 the features
+require after the offline device/sync tables were removed. Every table is
+listed here; §3 details each one. The additions are marked ▲ and each is
+justified in its own section.
 
-**Built:** **all 72.** The last pair — `bank_accounts` and
-`appearance_settings` — arrived with migration
-`0018_bank_and_appearance.py` in Phase 9 Wave 7, and migration
-`0019_integer_quantities` made every quantity column an `INTEGER`. The live
-figures at head `0019_integer_quantities` are
-**74 tables · 998 columns · 174 foreign keys** — the two beyond this
-contract's 72 are `audit_chain_state`, an internal table from migration
-`0011`, and `alembic_version`, which is Alembic's own bookkeeping.
+**Built:** **all 68.** Migration `0020_remove_offline` removes `devices`,
+`sync_operations`, `sync_cursors` and `device_data_scopes` and the offline
+columns. `audit_chain_state` (internal hash-chain anchor) and
+`alembic_version` remain outside this domain count.
 
 | # | Group | Table | Purpose | Key relationships |
 |---|---|---|---|---|
@@ -224,18 +221,12 @@ contract's 72 are `audit_chain_state`, an internal table from migration
 | 62 | Finance | `financial_transactions` | Traceable register over source records | → polymorphic by `code` |
 | 63 | Notifications | `notifications` | Generated notifications | — |
 | 64 | Notifications | `notification_recipients` | Per-recipient delivery state | → `notifications`, `staff_members` |
-| 65 | Devices & audit | `devices` | Registered POS terminals | — |
-| 66 | Devices & audit | `sync_operations` | Server record of processed outbox operations | → `devices` |
-| 67 | Devices & audit | `sync_cursors` | Per (device, resource) pull position | → `devices` |
-| 68 | Devices & audit | `device_data_scopes` ▲ | What a device may pull | → `devices`, `staff_members` |
-| 69 | Devices & audit | `audit_logs` | Append-only audit trail | → `staff_members` |
-| 70 | Devices & audit | `security_events` | Auth/security event log | → `staff_members` |
-| 71 | Prescriptions | `prescription_attachments` ▲ | Attachment metadata. Bytes live outside the web root | → `prescriptions` |
-| 72 | Access | `staff_password_resets` ▲ | One-time password-reset tokens. A token is stored as a hash and expires | → `staff_members` |
+| 65 | Audit | `audit_logs` | Append-only audit trail | → `staff_members` |
+| 66 | Audit | `security_events` | Auth/security event log | → `staff_members` |
+| 67 | Prescriptions | `prescription_attachments` ▲ | Attachment metadata. Bytes live outside the web root | → `prescriptions` |
+| 68 | Access | `staff_password_resets` ▲ | One-time password-reset tokens. A token is stored as a hash and expires | → `staff_members` |### The thirteen additions to the spec's table list
 
-### The fourteen additions to the spec's table list
-
-Spec §4 lists 58 tables. The features require fourteen more. Each is listed with
+Spec §4 lists 55 tables. The features require thirteen more. Each is listed with
 its reason, so a reviewer can reject any of them.
 
 | # | Table | Why the spec's 58 are not enough |
@@ -249,7 +240,6 @@ its reason, so a reviewer can reject any of them.
 | ▲56 | `dispensing_items` | F-51 and ACC-12 require per-line dispensed quantity, batch and price. The header alone cannot record what was dispensed |
 | ▲59 | `cash_movements` | F-64 requires every cash sale to post a movement **inside the checkout transaction**. Without a movement table there is no drawer to reconcile |
 | ▲61 | `income_entries` | F-67 requires other income as a source (`sales`, `services`, `refunds`, `other`), distinct from sales and expenses |
-| ▲68 | `device_data_scopes` | F-105 and F-110 require pull to be **scoped by permissions** and clinical data never cached offline. That enforcement point needs a table |
 | ▲71 | `prescription_attachments` | F-53 requires prescription files stored **outside the public web root** and served through an authorising endpoint with access logged. The file bytes are on disk; only the metadata is relational |
 | ▲72 | `staff_password_resets` | The password reset is a **token**, not a flag on the staff row. A one-time token has to be stored with its hash, its expiry and its use, and it must be consumed — a boolean column on `staff_members` cannot say which reset a staff member used, or when |
 | ▲7 | `bank_accounts` | The shop's banking details are printed on an **invoice**, and an invoice is paper that has already been handed to a customer. They cannot live as columns on `business_settings`, because a shop may hold **several** accounts — a current account and a savings account — and exactly one of them is the one an invoice prints. A delete must be a **soft** one, so the table needs `deleted_at` and the row must outlive the account. See DEC-39 |
@@ -262,14 +252,14 @@ These are real concepts in the domain but deliberately **not** tables:
 | Concept | Where it lives | Why |
 |---|---|---|
 | Cart | Client only | Transient UI state; never a server entity until checkout |
-| Held / parked sale | Client only (Redux + IndexedDB) | A held sale is not a sale until committed |
+| Held / parked sale | Not implemented | A held sale is not a sale until committed |
 | Rounding rule | `business_settings.rounding_rule` | One configured rule, applied once |
 | Tax type per line | `sale_items.tax_rate_snapshot` + `tax_rule_id` | The snapshot is authoritative; the rule may change later |
 | Sale `payment_status` | Derived | Computed from `SUM(sale_payments.amount)` — never edited |
 | Customer `current_balance` | Derived | Computed from `customer_transactions` — never edited |
 | Batch expiry status | Computed | Derived from `expiry_date` — never stored |
 | Document attachments | Filesystem + `prescription_attachments` | File bytes live outside the web root; only metadata in PostgreSQL |
-| Prescription attachments | `prescription_attachments` (§3.11.7) | File bytes live outside the web root; only metadata in PostgreSQL |
+| Prescription attachments | `prescription_attachments` (§3.11.3) | File bytes live outside the web root; only metadata in PostgreSQL |
 
 ---
 
@@ -437,8 +427,7 @@ transaction that creates the document.
 **Constraints:** `CHECK (next_value > 0)`; `CHECK (padding_width BETWEEN 1 AND 12)`.
 **Indexes:** `UQ (sequence_key)`.
 **Notes:** Allocation uses `SELECT ... FOR UPDATE` on the row. Two terminals
-never mint the same invoice number. The offline client never mints a number at
-all — it receives one after sync.
+never mint the same invoice number. No client mints a document number.
 
 #### 3.1.6 `locations`
 
@@ -594,23 +583,12 @@ The canonical permission catalogue. Seeded from
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Indexes:** `UQ (permission_key)`; `IDX (group_key)`.
-**Notes:** The catalogue is **70 permissions in 15 groups** after the corrections
-in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity,
-device-revocation and session-binding permissions and Wave 6's
-`notifications.view`: inventory 9, sales 10,
-purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6,
-sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and
-help 1 — 70 in all. The authoritative count is whatever the catalogue
-file contains at seed time; **the Administrator role must be seeded with every
-permission in this table** — it is, all 70 of them. A typo in
-`permission_key` creates a silently unreachable permission, so the seed
-validates every key against the catalogue file and fails the migration on a
-mismatch.
-
-**The four sync permissions.** `sync.push`, `sync.pull`, `sync.view_conflicts`
-and `sync.resolve_conflicts`. Reading a conflict and resolving one are
-separate rights, because resolving may discard an operation the server has
-already seen.
+**Notes:** The catalogue is **63 permissions in 13 groups**: inventory 9,
+sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6,
+prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and
+help 1. The `sync.*` and `devices.*` keys were removed by migration
+`0020_remove_offline`. The Administrator role is seeded with every permission,
+and the seed validates every key against `backend/app/core/permissions.py`.
 
 #### 3.2.4 `staff_roles`
 
@@ -659,7 +637,6 @@ token.
 | `rotated_from_id` | `UUID` | NULL, FK → `staff_sessions.id` | Previous session, for rotation lineage |
 | `ip_address` | `INET` | NULL | Client IP. Personal data |
 | `user_agent` | `TEXT` | NULL | Client user agent. Personal data |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | The registered terminal, if any |
 | `revoked_at` | `TIMESTAMPTZ` | NULL | Revocation time. NULL = live session |
 | `revoked_reason` | `VARCHAR(80)` | NULL | `logout`, `role_change`, `password_change`, `disabled`, `admin_revoked` |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
@@ -683,7 +660,6 @@ log.
 | `outcome` | `VARCHAR(20)` | NN | `success` \| `invalid_credentials` \| `locked` \| `unknown_user` \| `two_factor_required` \| `inactive` |
 | `ip_address` | `INET` | NULL | Client IP |
 | `user_agent` | `TEXT` | NULL | Client user agent |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | Terminal |
 | `attempted_at` | `TIMESTAMPTZ` | NN | Attempt time |
 
 **Constraints:** `CHECK (outcome IN ('success','invalid_credentials','locked','unknown_user','two_factor_required','inactive'))`.
@@ -1289,7 +1265,6 @@ transfer creates one. **Never edited** — a mistake is a reversing movement.
 | `reference_number` | `VARCHAR(30)` | NULL | The source document's number, for display |
 | `occurred_at` | `TIMESTAMPTZ` | NN, IDX | When the movement happened |
 | `actor_id` | `UUID` | NULL, FK → `staff_members.id` | Who or what caused it |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | The terminal |
 | `idempotency_key` | `VARCHAR(128)` | NULL, UQ | Prevents a duplicate movement on retry |
 | `notes` | `TEXT` | NULL | Explanation, e.g. a reason code detail |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
@@ -1586,15 +1561,11 @@ Sale header. Immutable once posted.
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
 | `sale_number` | `VARCHAR(30)` | NN, UQ, IDX | `PH2601-0001`. Server-minted from `number_sequences` |
-| `local_sale_id` | `UUID` | NULL, UQ, IDX | The offline client's UUID. Unique, nullable |
 | `customer_id` | `UUID` | NULL, FK → `customers.id` | The customer. NULL for a walk-in |
 | `location_id` | `UUID` | NN, FK → `locations.id` | The selling location |
 | `cash_register_session_id` | `UUID` | NULL, FK → `cash_register_sessions.id` | The open register session |
 | `status` | `VARCHAR(20)` | NN, DEFAULT `'pending'`, IDX | `pending` \| `posted` \| `partially_returned` \| `returned` \| `voided` |
 | `payment_status` | `VARCHAR(20)` | NN, DEFAULT `'unpaid'`, IDX | `unpaid` \| `partial` \| `paid` \| `refunded` — **derived** from payments |
-| `source` | `VARCHAR(10)` | NN, DEFAULT `'online'` | `online` \| `offline` |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | The terminal |
-| `client_created_at` | `TIMESTAMPTZ` | NULL | When the client created the sale. Null for online sales |
 | `subtotal` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Sum of line totals before tax and invoice discount |
 | `line_discount_total` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Sum of line-level discounts |
 | `invoice_discount_amount` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Invoice-level discount, applied after tax |
@@ -1617,9 +1588,8 @@ Sale header. Immutable once posted.
 
 **Constraints:** `CHECK (status IN ('pending','posted','partially_returned','returned','voided'))`;
 `CHECK (payment_status IN ('unpaid','partial','paid','refunded'))`;
-`CHECK (source IN ('online','offline'))`; `CHECK (grand_total >= 0)`;
-`CHECK (paid_amount >= 0)`.
-**Indexes:** `UQ (sale_number)`; `UQ (local_sale_id) WHERE local_sale_id IS NOT NULL`;
+`CHECK (grand_total >= 0)`; `CHECK (paid_amount >= 0)`.
+**Indexes:** `UQ (sale_number)`;
 `UQ (idempotency_key) WHERE idempotency_key IS NOT NULL`;
 `IDX (customer_id, created_at DESC)`; `IDX (status, created_at DESC)`;
 `IDX (created_by, created_at DESC)`; `IDX (created_at DESC)`; `IDX (created_at)` for reporting.
@@ -2230,127 +2200,13 @@ is that source. Filtering by recipient on read updates `read_at` only.
 
 ---
 
-### 3.11 Devices & audit
+### 3.11 Audit
 
-Device trust, the sync protocol's server side, and the append-only audit
-trail.
+The append-only audit trail, security events and prescription attachment
+metadata. The offline devices and sync tables were removed by migration
+`0020_remove_offline`.
 
-#### 3.11.1 `devices`
-
-Registered POS terminals.
-
-| Column | Type | Attributes | Purpose |
-|---|---|---|---|
-| `id` | `UUID` | PK | Row identity |
-| `device_name` | `VARCHAR(120)` | NN | Human-readable terminal name |
-| `device_type` | `VARCHAR(30)` | NN, DEFAULT `'pos'` | `pos` \| `tablet` \| `printer` \| `other` |
-| `device_key_hash` | `VARCHAR(255)` | NN, UQ | Hash of the device credential. **Never a browser fingerprint** |
-| `serial_number` | `VARCHAR(80)` | NULL | Hardware serial, for the owner's records |
-| `registered_by` | `UUID` | NN, FK → `staff_members.id` | Who registered it |
-| `approved_by` | `UUID` | NULL, FK → `staff_members.id` | Who approved it |
-| `approved_at` | `TIMESTAMPTZ` | NULL | Approval time |
-| `status` | `VARCHAR(20)` | NN, DEFAULT `'pending'`, IDX | `pending` \| `active` \| `revoked` |
-| `is_offline_enabled` | `BOOLEAN` | NN, DEFAULT `false` | Whether the device may operate offline |
-| `last_seen_at` | `TIMESTAMPTZ` | NULL | Last contact |
-| `last_sync_at` | `TIMESTAMPTZ` | NULL | Last successful sync |
-| `revocation_reason` | `TEXT` | NULL | Why it was revoked |
-| `revoked_at` | `TIMESTAMPTZ` | NULL | Revocation time |
-| `revoked_by` | `UUID` | NULL, FK → `staff_members.id` | Who revoked it |
-| `created_at` | `TIMESTAMPTZ` | NN | Insert time |
-| `updated_at` | `TIMESTAMPTZ` | NN | Last update |
-
-**Constraints:** `CHECK (status IN ('pending','active','revoked'))`.
-**Indexes:** `UQ (device_key_hash)`; `IDX (status)`; `IDX (registered_by)`.
-**Notes:** **Only registered, approved devices may operate offline.** Device
-identity is a **hashed credential, never a browser fingerprint** — fingerprints
-are spoofable and unstable. A revoked device is denied sync immediately, is
-audited, and is instructed to purge its local cache.
-
-#### 3.11.2 `sync_operations`
-
-The server's record of processed outbox operations.
-
-| Column | Type | Attributes | Purpose |
-|---|---|---|---|
-| `id` | `UUID` | PK | Row identity |
-| `device_id` | `UUID` | NN, FK → `devices.id` | The submitting device |
-| `operation_id` | `UUID` | NN, UQ, IDX | The client-generated operation id |
-| `operation_type` | `VARCHAR(40)` | NN, IDX | `sale.create` \| `customer.upsert` \| `stock.snapshot` |
-| `schema_version` | `INTEGER` | NN, DEFAULT `1` | Client payload schema version |
-| `idempotency_key` | `VARCHAR(128)` | NN, UQ, IDX | Generated once, reused on every retry |
-| `payload_hash` | `VARCHAR(128)` | NN | SHA-256 of the payload. Detects an altered retry |
-| `payload` | `JSONB` | NULL | The immutable payload, as received |
-| `result_status` | `VARCHAR(30)` | NN, IDX | `accepted` \| `already_processed` \| `rejected` \| `conflict` |
-| `result_body` | `JSONB` | NULL | The response returned to the client |
-| `error_code` | `VARCHAR(80)` | NULL | Machine-readable rejection code |
-| `error_params` | `JSONB` | NULL | Error parameters |
-| `client_created_at` | `TIMESTAMPTZ` | NN | When the client created the operation |
-| `processed_at` | `TIMESTAMPTZ` | NN | When the server processed it |
-| `duration_ms` | `INTEGER` | NULL | Processing time |
-| `created_at` | `TIMESTAMPTZ` | NN | Insert time |
-
-**Constraints:** `CHECK (result_status IN ('accepted','already_processed','rejected','conflict'))`.
-**Indexes:** `UQ (operation_id) WHERE result_status <> 'conflict'` (partial);
-`UQ (idempotency_key) WHERE result_status <> 'conflict'` (partial);
-`IDX (device_id, processed_at DESC)`;
-`IDX (result_status)`.
-**Notes:** Each operation is processed in **its own transaction** — one failure
-does not block the batch. **A duplicate returns the previous result** instead
-of reprocessing. An operation whose `payload_hash` differs is a **conflict**
-— never auto-resolved, routed to a manager. This table is append-only.
-
-**Why the unique indexes are partial.** The append-only rule and the "exactly
-one row per operation" rule collide: a conflict is an **event about** an
-operation — the client altered a payload after creating it — and it has to be
-*recorded*, so the same operation may need several rows. The unique indexes
-therefore exclude the conflict rows: an operation may have **several** conflict
-rows but exactly **one** row for the outcome that actually decided its fate.
-The lookup that finds an existing operation excludes conflict rows for the same
-reason, so a conflict never masks the operation's real outcome.
-
-#### 3.11.3 `sync_cursors`
-
-Per (device, resource type) pull position.
-
-| Column | Type | Attributes | Purpose |
-|---|---|---|---|
-| `id` | `UUID` | PK | Row identity |
-| `device_id` | `UUID` | NN, FK → `devices.id` | The device |
-| `resource_type` | `VARCHAR(40)` | NN | `medicines` \| `batches` \| `stock` \| `customers` \| `settings` \| `permissions` |
-| `last_version` | `BIGINT` | NN, DEFAULT `0` | The highest version pulled for this resource |
-| `last_pulled_at` | `TIMESTAMPTZ` | NULL | When it was last pulled |
-| `updated_at` | `TIMESTAMPTZ` | NN | Last update |
-
-**Indexes:** `UQ (device_id, resource_type)`.
-**Notes:** The client records the new cursor **only after a successful apply**.
-Pull is scoped by the caller's permissions — a cashier's device never pulls
-clinical notes it may not read.
-
-#### 3.11.4 `device_data_scopes`
-
-What a device is permitted to pull.
-
-| Column | Type | Attributes | Purpose |
-|---|---|---|---|
-| `id` | `UUID` | PK | Row identity |
-| `device_id` | `UUID` | NN, FK → `devices.id` | The device |
-| `resource_type` | `VARCHAR(40)` | NN | The resource scoped |
-| `scope_level` | `VARCHAR(20)` | NN, DEFAULT `'full'` | `full` \| `minimal` \| `none` |
-| `staff_member_id` | `UUID` | NULL, FK → `staff_members.id` | The bound staff member, if any |
-| `include_phi` | `BOOLEAN` | NN, DEFAULT `false` | Whether PHI may be pulled |
-| `granted_by` | `UUID` | NULL, FK → `staff_members.id` | Who granted the scope |
-| `granted_at` | `TIMESTAMPTZ` | NN | Grant time |
-| `created_at` | `TIMESTAMPTZ` | NN | Insert time |
-
-**Constraints:** `CHECK (scope_level IN ('full','minimal','none'))`;
-**`CHECK (NOT include_phi)`** unless the device is bound to a role holding
-`prescriptions.clinical_notes.view`.
-**Indexes:** `UQ (device_id, resource_type, staff_member_id)`.
-**Notes:** Clinical notes, attachments and prescription images are **never
-cached offline** in v1 (F-110). `include_phi` defaults to `false` and is the
-enforcement point for that rule.
-
-#### 3.11.5 `audit_logs`
+#### 3.11.1 `audit_logs`
 
 Append-only audit trail. Written for every financial, stock, prescription and
 permission action.
@@ -2358,7 +2214,7 @@ permission action.
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `actor_id` | `UUID` | NULL, FK → `staff_members.id` | Who acted. NULL for a system action |
+| `actor_id` | `UUID` | NULL | Who acted. NULL for a system action. Soft reference |
 | `actor_role` | `VARCHAR(50)` | NULL | The role at the time of the action |
 | `action` | `VARCHAR(80)` | NN, IDX | e.g. `sale.posted`, `role.permission_granted`, `batch.override` |
 | `entity_type` | `VARCHAR(40)` | NN, IDX | The kind of entity acted on |
@@ -2368,32 +2224,32 @@ permission action.
 | `reason` | `TEXT` | NULL | The stated reason, e.g. a batch override |
 | `ip_address` | `INET` | NULL | Client IP |
 | `user_agent` | `TEXT` | NULL | Client user agent |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | The terminal |
 | `correlation_id` | `VARCHAR(64)` | NULL, IDX | Ties related log lines together |
 | `occurred_at` | `TIMESTAMPTZ` | NN, IDX | When the action happened |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
+| `prev_hash` | `VARCHAR(64)` | NULL | Hash chain: the previous row's `row_hash` |
+| `row_hash` | `VARCHAR(64)` | NULL, IDX | Hash chain: this row's SHA-256 |
 
 **Indexes:** `IDX (actor_id, occurred_at DESC)`; `IDX (entity_type, entity_id, occurred_at DESC)`;
-`IDX (action, occurred_at DESC)`; `IDX (occurred_at DESC)`.
+`IDX (action, occurred_at DESC)`; `IDX (occurred_at DESC)`; `IDX (row_hash)`.
 **Notes:** **Append-only at the application and database level** (F-127). No
-`UPDATE`, no `DELETE`. A batch override writes a row with the actor, the batch
-chosen, the batch skipped and the reason (F-13).
+`UPDATE`, no `DELETE`. The hash chain is maintained by the database trigger;
+`audit_chain_state` holds its single head row.
 
-#### 3.11.6 `security_events`
+#### 3.11.2 `security_events`
 
 Authentication and security event log.
 
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
 | `id` | `UUID` | PK | Row identity |
-| `event_type` | `VARCHAR(40)` | NN, IDX | `login_success` \| `login_failed` \| `logout` \| `session_revoked` \| `password_changed` \| `password_reset` \| `permission_changed` \| `two_factor_enabled` \| `two_factor_failed` \| `device_registered` \| `device_approved` \| `device_revoked` \| `rate_limit_hit` |
-| `staff_member_id` | `UUID` | NULL, FK → `staff_members.id` | The subject |
-| `actor_id` | `UUID` | NULL, FK → `staff_members.id` | Who triggered it, when different |
+| `event_type` | `VARCHAR(40)` | NN, IDX | `login_success` \| `login_failed` \| `logout` \| `session_revoked` \| `password_changed` \| `password_reset` \| `permission_changed` \| `two_factor_enabled` \| `two_factor_failed` \| `rate_limit_hit` |
+| `staff_member_id` | `UUID` | NULL | The subject. Soft reference |
+| `actor_id` | `UUID` | NULL | Who triggered it, when different. Soft reference |
 | `severity` | `VARCHAR(20)` | NN, DEFAULT `'info'`, IDX | `info` \| `warning` \| `critical` |
 | `identifier` | `VARCHAR(255)` | NULL | The identifier submitted, for a failed login |
 | `ip_address` | `INET` | NULL | Client IP |
 | `user_agent` | `TEXT` | NULL | Client user agent |
-| `device_id` | `UUID` | NULL, FK → `devices.id` | The terminal |
 | `metadata` | `JSONB` | NN, DEFAULT `'{}'` | Event-specific detail |
 | `occurred_at` | `TIMESTAMPTZ` | NN, IDX | When it happened |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
@@ -2402,10 +2258,9 @@ Authentication and security event log.
 **Indexes:** `IDX (event_type, occurred_at DESC)`; `IDX (staff_member_id, occurred_at DESC)`;
 `IDX (ip_address, occurred_at DESC)`.
 **Notes:** Append-only. Separate from `audit_logs` because security events
-carry a different retention and alerting rule — a security event should page
-someone; an audit row is evidence.
+carry a different retention and alerting rule.
 
-#### 3.11.7 `prescription_attachments`
+#### 3.11.3 `prescription_attachments`
 
 Extension table. Prescription file metadata. The file bytes live **outside the
 public web root**.
@@ -2427,30 +2282,19 @@ public web root**.
 **Indexes:** `IDX (prescription_id)`.
 **Notes:** Files are served **through an authorising endpoint**, and every
 access is logged (F-53). Upload validates content type, extension, size and
-filename. Attachments are **never cached offline**.
+filename. Attachments are never stored in browser storage.
 
 ---
 
-## 4. Offline and sync support
+## 4. Online-only and idempotency
 
-The four tables in §3.11 plus the client-side outbox. This section records the
-constraints the schema imposes on the offline path.
+The application is **online-only**. The offline-first architecture, device
+trust, outbox, sync operations/cursors and provisional receipts were removed.
+Migration `0020_remove_offline` drops `devices`, `sync_operations`,
+`sync_cursors`, `device_data_scopes`, `device_id` columns, `local_sale_id`,
+`client_created_at` and the `sync.*`/`devices.*` permissions.
 
-### 4.1 Client UUIDs accepted by the server
-
-For any row a client may create offline, the server accepts the client-supplied
-UUID rather than minting one:
-
-| Table | Column | Rule |
-|---|---|---|
-| `sales` | `local_sale_id` | `UNIQUE` — the primary duplicate guard for an offline sale |
-| `sync_operations` | `operation_id` | `UNIQUE` — a duplicate push returns the previous result |
-
-Every other table's `id` is server-minted. An offline client does not create
-medicines, customers or payments offline — only sales, and customers may be
-looked up but not created offline in v1.
-
-### 4.2 Idempotency key placement
+### 4.1 Idempotency key placement
 
 | Operation | Table | Column |
 |---|---|---|
@@ -2466,43 +2310,16 @@ looked up but not created offline in v1.
 | Income | `income_entries` | `idempotency_key` |
 | Prescription | `prescriptions` | `idempotency_key` |
 | Stock movement | `stock_movements` | `idempotency_key` |
-| Sync operation | `sync_operations` | `idempotency_key` |
 
 Each is `UNIQUE` where not null. A repeat submission returns the original
 record rather than creating a second one.
 
-### 4.3 Provisional receipts
+### 4.2 Offline policy (removed)
 
-An offline sale prints a **provisional** receipt with a **local** reference.
-It never carries a server invoice number.
-
-| State | Where the reference lives |
-|---|---|
-| Before sync | `local_sale_id` in the client's IndexedDB `local_sales` store |
-| After sync | `sale_number` in `sales.sale_number` |
-| Both retained | The client keeps both references; the trail from provisional to final is auditable |
-
-The UI never shows a plain "success" for a locally stored sale.
-
-### 4.4 Stock conflict policy
-
-The policy is implemented **server-side**, and the allocation is recorded, so
-the server knows what the device was entitled to sell.
-
-| Policy | Schema effect |
-|---|---|
-| Strict | Offline checkout blocked for items that cannot be safely reserved. No schema change; the server refuses the operation |
-| Bounded allowance | A limited quantity per terminal reserved server-side before disconnection. Recorded as a `stock_levels.quantity_reserved` allocation, visible in the Stock Levels page |
-| Pending with review | Accept locally, reconcile later. `sync_operations.result_status = 'conflict'` and the operation stays visible for staff |
-
-**A conflict is never auto-resolved** — it is routed to a manager. Negative
-stock is impossible without an explicitly authorised policy.
-
-> **DEC-1 — decided: bounded allowance.** A limited quantity per registered
-> device is reserved server-side before disconnect, and the allocation is
-> recorded in `stock_levels.quantity_reserved`. The size of the allowance is a
-> configured setting, not a constant. The schema effect above is therefore the
-> one in force. See spec §12 and `docs/decisions.md`.
+There is no offline sale, provisional receipt, outbox, sync conflict or
+server-side offline stock allowance. A sale is reported complete only after
+the server confirms it, and the receipt carries the server-minted invoice
+number. DEC-1 is superseded.
 
 ---
 
@@ -2510,19 +2327,19 @@ stock is impossible without an explicitly authorised policy.
 
 | # | Invariant | Enforcement |
 |---|---|---|
-| 1 | **Exactly-once** | `UNIQUE` idempotency keys on every mutation; `UNIQUE (local_sale_id)`; `sync_operations` returns the previous result on a duplicate |
+| 1 | **Exactly-once** | `UNIQUE` idempotency keys on every mutation; a duplicate key returns the previous result |
 | 2 | **Immutable intent** | Snapshots on every transaction line: `unit_price`, `unit_cost_snapshot`, `tax_rate_snapshot`, `discount_percent`, and the medicine/batch/expiry names |
-| 3 | **No silent loss** | `stock_movements` is append-only; `audit_logs` is append-only; `notification_recipients` keeps `read_at`/`dismissed_at`; a failed sync operation stays visible in `sync_operations` |
+| 3 | **No silent loss** | `stock_movements` is append-only; `audit_logs` is append-only; `notification_recipients` keeps `read_at`/`dismissed_at`; failed requests are surfaced with retry |
 | 4 | **Server pricing authority** | `sales` and `sale_items` totals are computed server-side; no column accepts a client total unchecked; the validate endpoint recomputes before the sale is written |
 | 5 | **Negative stock impossible** | `CHECK (quantity_on_hand >= 0)` on `stock_levels` |
 | 6 | **Batch traceability** | `sale_items.batch_id` is `NOT NULL`; a sale is always of a specific batch with an expiry |
 | 7 | **Expiry is computed** | `medicine_batches.status` carries only manually-set states; `expiry_date` is the sole truth for expiry |
 | 8 | **Rounding applied once** | `business_settings.rounding_rule` + `sales.rounding_amount` + `purchases.rounding_amount` record the single adjustment |
-| 9 | **PHI protected** | `prescriptions.clinical_notes`, `patient_age`, `patient_gender` are excluded from list responses; `prescription_attachments` served through an authorising endpoint with access logging; `device_data_scopes.include_phi` defaults `false` |
+| 9 | **PHI protected** | `prescriptions.clinical_notes`, `patient_age`, `patient_gender` are excluded from list responses; `prescription_attachments` served through an authorising endpoint with access logging |
 | 10 | **Money precision** | `NUMERIC` everywhere. No `float`, no `double precision` in any money column |
 | 11 | **Time discipline** | `TIMESTAMPTZ` in UTC for events; `DATE` for business days; `Asia/Dhaka` from `business_settings.timezone` |
 | 12 | **Audit completeness** | `audit_logs` written for every financial, stock, prescription and permission action; append-only at the database level |
-| 13 | **Reference numbers are server-minted** | `number_sequences` allocated under `FOR UPDATE`; the offline client never mints one |
+| 13 | **Reference numbers are server-minted** | `number_sequences` allocated under `FOR UPDATE`; no client mints one |
 | 14 | **Two independent status axes** | `purchases.payment_status` and `purchases.goods_receipt_status` are separate columns, so "partial payment with goods received" is representable |
 | 15 | **One stock write, one transaction** | Every adjustment, transfer and count posting writes its ledger rows, its `stock_levels` rows and its document rows in **one** transaction, with `FOR UPDATE` locks taken in a deterministic order so two concurrent writes cannot interleave |
 | 16 | **The ledger is the truth** | `stock_movements` carries `quantity_before`, `quantity_delta` and `quantity_after`, and `CHECK (quantity_after = quantity_before + quantity_delta)` makes the three agree. The stock documents record the same figures on their lines; the ledger is what reconciles |
@@ -2551,7 +2368,7 @@ sales (spec §14).
 | Walk-in customer | One row | `customer_type = 'walk_in'`, `is_default` walk-in for the POS |
 | Roles | 5 system roles | `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager` |
 | Permissions | The full catalogue from `app/core/permissions.py` | The seed validates every key against the module and fails the migration on a mismatch |
-| Role permissions | The Administrator gets **every** permission | All 70, as the seed does |
+| Role permissions | The Administrator gets **every** permission | All 63, as the seed does |
 | Number sequences | One row per document type | All formats in §1, including `ADJ-`, `TRF-` and `CNT-` |
 | Appearance settings | One row, **empty palette** | The shop uses the application's own colours — the state every shop starts in. The row is **seeded** because a missing row is a corrupted installation, and the service fails loudly rather than painting a pharmacy's screens with a palette nobody chose |
 | Bank accounts | **None** | The shop's banking details are the owner's to type in. A seeded account number would put a stranger's bank details on a pharmacy's invoice. An empty table is a valid answer |
@@ -2560,7 +2377,7 @@ sales (spec §14).
 **Two seed rules that are easy to get wrong and are enforced by the migration:**
 
 1. The Administrator role is seeded with **all** permissions in the
-   `permissions` table — all 70 of them, including every `settings.*`
+   `permissions` table — all 63 of them, including every `settings.*`
    permission.
 2. The permission catalogue includes the 6 Prescriptions permissions and the 14
    missing ones. `prescriptions.clinical_notes.view` is a separate grant —
@@ -2578,28 +2395,28 @@ Two remain **provisional**, pending the pilot pharmacy:
 
 | # | Item | Status | What it gates |
 |---|---|---|---|
-| 1 | Number of POS terminals (DEC-2) | Provisional — assumed one at pilot | Only the *size* of the DEC-1 allowance. No schema effect — `stock_levels.quantity_reserved` already supports the bounded-allowance policy |
+| 1 | Number of POS terminals (DEC-2) | Provisional — assumed one at pilot | Deployment and training only; no schema effect |
 | 2 | Tax rate (DEC-7) | Provisional — the *treatment* is decided, the *rate* is not | The `tax_rules` seed only. `tax_rules` is created and left empty until the rate is confirmed; an empty table resolves to zero tax |
 
 The items below are **not** Phase 0 decisions — they are implementation choices
 that belong to the phase that builds them:
 
-| # | Item | Why it is open | Where it is decided |
-|---|---|---|---|
-| 3 | Prescription attachment storage | Backend filesystem vs object storage | Phase 6; `prescription_attachments.stored_path` |
-| 4 | Approval workflow depth | Does a purchase need a second approver? | Phase 6; `purchase_orders.approved_by` is single for now |
-| 5 | Discount ceiling for a Manager above the group cap | DEC-6 decides the *authority*; the numeric maximum is a business setting | Phase 4; unset until the pilot sets it |
+| # | Item | Status |
+|---|---|---|
+| 3 | Prescription attachment storage | Decided — backend filesystem behind an authorising endpoint (DEC-24) |
+| 4 | Approval workflow depth | Decided — one approver (DEC-19/DEC-21) |
+| 5 | Discount ceiling for a Manager above the group cap | Decided authority (DEC-6); numeric maximum is a business setting |
 
 ### Where the settled decisions land in this schema
 
 | Decision | Effect on this plan |
 |---|---|
-| DEC-1 — bounded allowance | `stock_levels.quantity_reserved` carries the server-side allocation (§3.5.2, §4.4) |
+| DEC-1 — bounded allowance | Superseded — offline-first architecture removed |
 | DEC-4 — credit at the till | `sale_payments.is_store_credit`; `customer_transactions` posts the balance (§3.6.3, §3.7.3) |
 | DEC-5 — FEFO override authority | `audit_logs` action `batch.override`, written in the checkout transaction (§3.11.5) |
 | DEC-6 — discount authority | `customer_groups.max_discount_percent` is the Cashier ceiling; the Manager's ceiling is a business setting (§3.6.1) |
 | DEC-8 — patient data | `prescriptions.patient_age` / `patient_gender` stay NULL until a need is documented; `customers.date_of_birth` is not exposed (§3.6.2, §3.8.1) |
-| DEC-9 — clinical notes access | `prescriptions.clinical_notes` is excluded from list responses; `device_data_scopes.include_phi` defaults `false` (§3.8.1, §3.11.4) |
+| DEC-9 — clinical notes access | `prescriptions.clinical_notes` is excluded from responses without the permission (§3.8.1) |
 | DEC-10 — payment methods | Five rows seeded; **not** "Online" or "Mixed" (§6) |
 | DEC-11 — multi-location | `locations` table exists; one row seeded (§3.1.6) |
 | DEC-13 — catalogue sourcing | Reference data seeded, business data absent (§6) |
@@ -2620,10 +2437,10 @@ migration that runs cleanly on an empty database and on the previous version.
 | Phase | Tables | Gate |
 |---|---|---|
 | **1 — Foundation** | `number_sequences`, `locations`, `business_settings`, `pharmacy_profile`, plus `audit_logs` | Migration runs; health and readiness endpoints pass |
-| **2 — Auth & access** | `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `security_events`, `devices` | Server-enforced RBAC; session tests green |
+| **2 — Auth & access** | `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `security_events` | Server-enforced RBAC |
 | **3 — Catalogue & inventory** | `categories`, `brands`, `units`, `medicine_forms`, `manufacturers`, `medicines`, `medicine_barcodes`, `medicine_unit_conversions`, `medicine_batches`, `stock_levels`, `stock_movements`, `tax_rules`, `payment_methods` | Inventory pages backed by real data; the FEFO query is correct |
 | **4 — POS slice** | `customers`, `customer_groups`, `customer_transactions`, `sales`, `sale_items`, `sale_payments`, `cash_registers`, `cash_register_sessions`, `cash_movements` | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
-| **5 — Offline** | `sync_operations`, `sync_cursors`, `device_data_scopes` | Offline checkout proven on a registered device |
+| **5 — Offline** | ~~`devices`, `sync_operations`, `sync_cursors`, `device_data_scopes`~~ | **Removed** — online-only architecture |
 | **6 — Beyond POS** | `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`, `prescriptions`, `prescription_items`, `dispensings`, `dispensing_items`, `prescription_attachments`, `sale_returns`, `sale_return_items`, `quotations`, `quotation_items` | Purchases, prescriptions and customers working |
 | **7 — Finance** | `expenses`, `income_entries`, `financial_transactions` | Reports verified against manual examples |
 | **8 — Hardening** | `notifications`, `notification_recipients` | Backup restored, checklist green, pilot-ready |
@@ -2637,19 +2454,17 @@ silently misses it.
 
 ## 9. Index and constraint summary
 
-Measured from a freshly migrated database at head `0019_integer_quantities` —
-the 72 contract tables carry **291 indexes, 174 foreign keys, 893 check
-constraints and 17 unique constraints**. (Two tables beyond this contract's
-72 exist in the database: `audit_chain_state`, an internal table from
-migration `0011`, and `alembic_version`, which is Alembic's own. The live
-database therefore holds **293 indexes** and **893 check constraints**.)
+Current online-only schema: **68 domain tables, 162 foreign keys**.
+`devices`, `sync_operations`, `sync_cursors` and `device_data_scopes` were
+removed by `0020_remove_offline`; re-measure index and check counts against a
+freshly migrated database whenever you need exact numbers.
 
 The categories are:
 
 | Kind | Count | Purpose |
 |---|---|---|
-| Primary keys | 72 | `id UUID` on every contract table |
-| Foreign keys | 174 | Every FK is indexed; unindexed FKs slow joins and cascade checks |
+| Primary keys | 68 | `id UUID` on every domain table |
+| Foreign keys | 162 | Every FK is indexed |
 | Unique constraints | 17 | Business codes, idempotency keys, natural keys |
 | Named indexes (`ix_*`) | 152 | Reporting (`created_at DESC`, `business_date DESC`, category+date composites), search (GIN on `medicines.search_text`, the barcode exact lookup), partial (active/undeleted rows, open sessions, active batches by expiry, the one default bank account), and the append-only tables' partial uniqueness |
 | Unique-constraint indexes (`uq_*`) | 67 | The backing index of a `UNIQUE` constraint, including the partial unique ones |
@@ -2687,7 +2502,6 @@ notes.** The ones that matter most:
 | `max_discount_percent >= discount_percent` | `customer_groups` | The cap is above the automatic discount |
 | `rate BETWEEN 0 AND 1` | `tax_rules`, `sale_items.tax_rate_snapshot` | Rates are ratios |
 | `NOT (is_cash AND is_credit)` | `payment_methods` | A tender is not both |
-| `include_phi = false` unless permitted | `device_data_scopes` | Clinical data never syncs offline |
 | `status IN (...)` | every status column | Stable lowercase codes only |
 
 ---
@@ -2736,8 +2550,7 @@ staff_members ─── staff_roles ─── roles ─── role_permissions �
 staff_members ─── staff_sessions / login_attempts / staff_2fa / security_events
 staff_members ─── notifications ─── notification_recipients
 
-devices ─── sync_operations / sync_cursors / device_data_scopes
-audit_logs ─── (actor_id → staff_members)
+audit_logs ─── (actor_id → staff_members, soft reference)
 
 stock_adjustments ─── stock_adjustment_items
 stock_transfers ─── stock_transfer_items
@@ -2773,9 +2586,7 @@ Phase 1 of the roadmap. The order of work — **all done**:
    **Done.**
 3. ~~Create the Phase 1 models in `backend/app/models/` — `number_sequences`,
    `locations`, `business_settings`, `pharmacy_profile`, `audit_logs`.~~
-   **Done**, except `audit_logs`: it foreign-keys `staff_members` and
-   `devices`, so it moves to Phase 2 with the tables it references rather
-   than shipping without them.
+   **Done** — `audit_logs` moves to Phase 2 with `staff_members`.
 4. ~~**Import every new model in `backend/alembic/env.py`** — autogenerate
    silently misses models it cannot see.~~ **Done.**
 5. ~~Generate and run the first Alembic migration against PostgreSQL 16.~~
@@ -2784,8 +2595,8 @@ Phase 1 of the roadmap. The order of work — **all done**:
    data.~~ **Done** — one pharmacy profile, one business settings row, one
    default location and eighteen number sequences, per §6.
 7. ~~Prove the migration runs on a clean database **and** from the previous
-   schema version.~~ **Done** — upgrade, downgrade to base and upgrade again
-   run in CI against a `postgres:16` service container.
+   schema version.~~ **Done** — migration history now ends at
+   `0020_remove_offline`.
 
 The checkout transaction in §5 of the spec is the shape the Phase 4 tables are
 built for. Everything in the Sales and Stock groups is designed around it, and
@@ -2799,7 +2610,7 @@ describe it:
 
 | Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 72 tables, 993 columns, 174 foreign keys | Hand-maintained; the figures are the contract's |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 68 tables, 935 columns, 162 foreign keys | Hand-maintained; offline tables/columns removed |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
 > **There is no generator.** An earlier revision of this plan described a

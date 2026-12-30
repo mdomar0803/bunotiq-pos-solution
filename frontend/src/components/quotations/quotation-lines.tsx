@@ -28,7 +28,7 @@ import { useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/ui/action-button";
 import { TextField } from "@/components/inventory/modal-fields";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { isWholeQuantity } from "@/lib/validators";
 import {

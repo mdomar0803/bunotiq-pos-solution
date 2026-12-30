@@ -832,7 +832,6 @@ def _create_stock_movements() -> None:
             nullable=False,
         ),
         sa.Column("actor_id", sa.UUID(), nullable=True),
-        sa.Column("device_id", sa.UUID(), nullable=True),
         sa.Column("idempotency_key", sa.String(length=128), nullable=True),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column(
@@ -859,12 +858,6 @@ def _create_stock_movements() -> None:
             ["medicine_batches.id"],
             name=op.f("fk_stock_movements_batch_id_medicine_batches"),
             ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(
-            ["device_id"],
-            ["devices.id"],
-            name=op.f("fk_stock_movements_device_id_devices"),
-            ondelete="SET NULL",
         ),
         sa.ForeignKeyConstraint(
             ["location_id"],

@@ -22,7 +22,7 @@
 import { Modal } from "@/components/inventory/modal";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
-import { useMessages } from "@/components/offline/message-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { formatCurrency, formatDate, formatQuantity } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";

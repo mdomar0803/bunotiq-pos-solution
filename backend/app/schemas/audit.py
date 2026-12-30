@@ -36,7 +36,6 @@ class AuditLogRow(BaseModel):
     after_data: dict[str, Any] | None
     reason: str | None
     ip_address: str | None
-    device_id: UUID | None
     correlation_id: str | None
     occurred_at: datetime
 

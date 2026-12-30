@@ -433,10 +433,9 @@ async def run_rollback(
 
     if to_version is None:
         print(
-            "No version was named. The application images are chosen by the "
-            "operator:\n"
-            "  docker compose -f backend/docker/compose.yaml up -d --build "
-            f"api   # after checking out {to_version or 'the previous tag'}",
+            "No version was named. Choose the release to roll back to, "
+            "then run the rollback again:\n"
+            f'  python -m app.cli rollback --to-version <version> --confirm "{ROLLBACK_CONFIRM}"',
             file=sys.stderr,
         )
         return 1
@@ -447,7 +446,7 @@ async def run_rollback(
     )
     print(
         "  1. Check out the previous release.\n"
-        "  2. docker compose -f backend/docker/compose.yaml up -d --build api\n"
+        "  2. Restart the API process.\n"
         "  3. python -m app.cli check-schema"
     )
     return 0
@@ -623,8 +622,7 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="COMMAND",
         help=(
             "The command that restarts the application, run after the "
-            "migrations. For example: docker compose -f "
-            "backend/docker/compose.yaml up -d --build api"
+            "migrations. For example: systemctl restart bunotiq-api"
         ),
     )
 

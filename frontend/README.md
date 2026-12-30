@@ -14,9 +14,8 @@ Open [http://localhost:3000](http://localhost:3000). The frontend calls the API
 on `/api/v1`. In development `next.config.ts` rewrites `/api/*` to the API on
 `http://127.0.0.1:8000`, so **the backend only needs to be running** — the
 browser still sees a single origin, so the session cookie stays first-party
-and no CORS is involved. In production the reverse proxy owns `/api/*`
-(`infra/Caddyfile`) and this rewrite is not part of the deployed path. See
-`docs/installation-guide.md` §4 for the whole stack.
+and no CORS is involved. In production the API and frontend must be served
+from the same origin; the `/api/*` path is routed to the FastAPI process.
 
 Other scripts:
 
@@ -24,8 +23,6 @@ Other scripts:
 npm run lint
 npm run build
 npm run start
-npm run test            # vitest
-npm run check:messages  # the two catalogues must carry identical keys
 ```
 
 ## Signing in
@@ -54,50 +51,19 @@ that anybody can create is an account that anybody can create.
 > server's decision is the one that counts. Hiding a button is not access
 > control.
 
-## Offline support
+## Online-only
 
-The app is a **PWA** with a real offline path, not a cached page.
+The app talks to the API for every screen. There is no local database,
+service worker or local sale queue: when the server cannot be reached the
+screen reports the failure and offers a retry.
 
-- `public/sw.js` — the service worker. It caches the shell and the static
-  assets and **never** the API: the `/api/` prefix is excluded by an explicit
-  rule, so an authenticated response is never served from a cache. It does
-  **not** call `skipWaiting()` on its own — the app posts a `SKIP_WAITING`
-  message only when no sale is in progress, so an update cannot interrupt a
-  transaction mid-flight.
-- `src/lib/db/` — the Dexie database with **17 stores**. The four offline
-  stores are `pending_operations` (the outbox), `sync_conflicts`,
-  `local_sales` and `app_meta`. No PHI beyond the documented minimum is
-  cached offline, and no store exists that could hold it.
-- `src/lib/offline/` — the outbox, the sync engine, the local sale and the
-  payload hash. The invariants live here: the operation is written to
-  IndexedDB **before** any network attempt, the `idempotency_key` is
-  generated once and reused on every retry, the payload is **immutable**, and
-  an operation is never marked synced until the server confirms it.
-- `src/components/offline/` — the sync indicator, the provisional receipt,
-  the conflict review screen, the update prompt and the sync provider.
+- `src/lib/api/client.ts` — the shared API client (session cookie, CSRF
+  header, typed errors).
+- `src/components/i18n/message-provider.tsx` — the `en` / `bn` message
+  provider; the active locale is kept in browser local storage and on the
+  staff member's profile.
 - `src/lib/i18n/` — the message catalogue. Two locales, `en` and `bn`, with
-  **identical key sets**; `npm run check:messages` fails the build when they
-  diverge. The active locale lives in `app_meta`, so an offline device renders
-  in the staff member's language with no network.
-
-A locally created sale shows *"Pending sync — provisional receipt"* and a
-**local** reference — never a server invoice number. After the sync the final
-invoice number is added and **both** references are kept.
-
-## Tests
-
-`npm run test` runs vitest against jsdom with a faked IndexedDB. What is
-faked is the **network**, never the client logic: the outbox, the
-idempotency key, the payload hash and the receipt run exactly as they do in
-a browser.
-
-- `tests/offline-sync.test.ts` — the outbox invariants and the sync engine.
-- `tests/offline-ui.test.tsx` — the provisional receipt and the locale.
-- `tests/i18n.test.ts` — the catalogue's key sets and placeholders.
-- `tests/api-client.test.ts` — the API client, including the CSRF cookie name.
-- `tests/login-form.test.tsx` — the sign-in screen.
-- `tests/phase6-pages.test.tsx` — the goods-received and purchase pages.
-- `tests/devices-page.test.tsx` — the devices screen and the one-time key.
+  **identical key sets**. Keep both bundles in sync when adding a key.
 
 ## Design notes
 
@@ -125,9 +91,7 @@ The design tokens live in `src/app/globals.css`. Shared primitives are in
 - No credentials, API keys or secrets in client source.
 - No `dangerouslySetInnerHTML`; the small theme bootstrap lives in
   `public/theme-init.js`.
-- Only the colour theme is stored in `localStorage`. The offline stores live
-  in IndexedDB and hold only the documented minimum.
-- The service worker never caches an `/api/` response.
+- Only the colour theme and the UI locale are stored in `localStorage`.
 - Form fields have length limits, correct `autocomplete` hints and per-field
   password visibility toggles.
 - Security headers (`CSP`, `frame-ancestors`, `nosniff`, referrer and

@@ -151,19 +151,10 @@ ERROR_CODES: dict[str, int] = {
     "report.not_found": 404,
     # Notification
     "notification.not_found": 404,
-    # Device and sync
-    "device.not_found": 404,
-    "device.not_approved": 403,
-    "device.revoked": 403,
-    "device.offline_not_enabled": 403,
-    "sync.payload_hash_mismatch": 409,
-    "sync.schema_version_unsupported": 422,
-    "sync.operation_unknown": 422,
-    "sync.device_mismatch": 403,
 }
 
 # The subset Phase 1 actually raises. A code that is not in the registry is a
-# programming error and is caught by the test suite.
+# programming error and should be caught during review and type-checking.
 Phase1ErrorCode = Literal[
     "validation.failed",
     "validation.page_size_too_large",
@@ -176,9 +167,8 @@ Phase1ErrorCode = Literal[
 class ErrorDetail(BaseModel):
     """One item of a multi-item failure.
 
-    Carries the `line_index` (a cart) or `operation_id` (a batch of sync
-    operations) that it belongs to, so the caller can point at the offending
-    row (api-contracts §1.3).
+    Carries the `line_index` (a cart) that it belongs to, so the caller can
+    point at the offending row (api-contracts §1.3).
     """
 
     line_index: int | None = None

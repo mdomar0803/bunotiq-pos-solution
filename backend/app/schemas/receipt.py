@@ -109,7 +109,6 @@ class ReceiptPayload(BaseModel):
     sale_number: str = Field(description="The server-minted invoice number.")
     status: str = Field(description="The sale's status.")
     payment_status: str = Field(description="The sale's payment status.")
-    source: str = Field(description="Where the sale came from.")
 
     #: Whether this is a **reprint**.
     #:

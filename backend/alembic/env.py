@@ -13,11 +13,11 @@ from app.models import Base
 # access to the values within the .ini file in use.
 config = context.config
 
-# The URL may be supplied by the caller — the test suite points the
-# migrations at a separate test database, and the round-trip script points
-# them at a throwaway one. The caller sets it through `set_main_option`,
-# which replaces the value in this configuration object; the placeholder in
-# `alembic.ini` is not a real URL, so it is detected and replaced.
+# The URL may be supplied by the caller — for example when pointing
+# migrations at a throwaway database. The caller sets it through
+# `set_main_option`, which replaces the value in this configuration object;
+# the placeholder in `alembic.ini` is not a real URL, so it is detected and
+# replaced.
 #
 # Overriding the URL unconditionally would make the caller's choice
 # meaningless — the migrations would run against the development database

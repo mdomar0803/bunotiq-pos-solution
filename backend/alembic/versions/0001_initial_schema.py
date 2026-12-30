@@ -13,7 +13,7 @@ single-row or reference tables that the rest of the schema points at:
 - `number_sequences` — the server-side business-number allocator.
 
 `audit_logs` is deliberately **not** in this migration. It carries foreign
-keys to `staff_members` and `devices`, which are Phase 2 tables. It is
+keys to `staff_members`, which is a Phase 2 table. It is
 created in Phase 2, once those tables exist, rather than here with a
 half-finished constraint.
 

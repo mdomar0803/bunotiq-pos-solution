@@ -53,7 +53,6 @@ from app.models.categories import Category
 from app.models.customer_groups import CustomerGroup
 from app.models.customer_transactions import CustomerTransaction
 from app.models.customers import Customer
-from app.models.devices import Device
 from app.models.dispensing_items import DispensingItem
 from app.models.dispensings import Dispensing
 from app.models.expenses import Expense
@@ -335,7 +334,6 @@ class _Seeder:
             reference_number=reference_number,
             occurred_at=when,
             actor_id=actor_id,
-            device_id=None,
             idempotency_key=None,
             notes=None,
         )
@@ -607,47 +605,7 @@ class _Seeder:
                 after_data={"email": spec.email, "role": spec.role_key},
             )
 
-        await self._seed_device(owner.id)
         self.summary.counts["staff"] = len(dataset.STAFF) + 1
-
-    async def _seed_device(self, owner_id: uuid.UUID) -> None:
-        count = (
-            await self.session.execute(select(func.count()).select_from(Device))
-        ).scalar_one()
-        if count:
-            return
-        device = Device(
-            device_name="Counter Terminal 1",
-            device_type="pos",
-            device_key_hash=hash_password("demo-device-key"),
-            serial_number="POS-DHK-0001",
-            registered_by=owner_id,
-            approved_by=owner_id,
-            approved_at=datetime.now(UTC),
-            status="active",
-            is_offline_enabled=True,
-            last_seen_at=datetime.now(UTC),
-            last_sync_at=datetime.now(UTC),
-        )
-        self.session.add(device)
-        await self._flush()
-        await audit_service.record_audit(
-            self.session,
-            action="device.registered",
-            entity_type="device",
-            entity_id=device.id,
-            actor_id=owner_id,
-            actor_role="administrator",
-        )
-        await audit_service.record_security_event(
-            self.session,
-            event_type="device_approved",
-            staff_member_id=owner_id,
-            actor_id=owner_id,
-            severity="info",
-            metadata={"device_name": device.device_name},
-        )
-        self.summary.counts["devices"] = 1
 
     # -- suppliers and catalogue ------------------------------------------
 
@@ -1497,15 +1455,11 @@ class _Seeder:
 
         sale = Sale(
             sale_number=await self._mint("sale"),
-            local_sale_id=None,
             customer_id=customer.id if customer else None,
             location_id=self.location_id,
             cash_register_session_id=session_row.id if session_row else None,
             status="posted",
             payment_status=payment_status,
-            source="online",
-            device_id=None,
-            client_created_at=None,
             subtotal=_money(subtotal),
             line_discount_total=_money(discount_total),
             invoice_discount_amount=Decimal("0.00"),

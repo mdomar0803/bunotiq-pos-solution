@@ -526,7 +526,7 @@
     <div class="side-label">View</div>
     <button class="group-btn on" id="viewDiagram" data-view="diagram">
       <span class="group-dot" style="background:var(--green)"></span>Diagram
-      <span class="group-count" id="cDiagram">72</span>
+      <span class="group-count" id="cDiagram">68</span>
     </button>
     <button class="group-btn" id="viewGroups" data-view="groups">
       <span class="group-dot" style="background:var(--blue)"></span>By group
@@ -553,28 +553,26 @@
         <div class="eyebrow">Data model</div>
         <h1>Entity relationship diagram</h1>
         <p class="lede">
-          All <code>72</code> tables across <code>11</code> groups, with every
+          All <code>68</code> tables across <code>11</code> groups, with every
           foreign key resolved. Click a table to open its full column list,
           indexes, constraints and relationships. The layout is generated from
           <code>docs/database-planning.md</code> — that file stays the source of
           truth for column detail.
         </p>
         <p class="lede">
-          <strong>All 72 are built.</strong> This diagram is the full
-          contract, and every table in it is in the database. It covers the
-          contract's <b>72 tables, 993 columns and 174 foreign keys</b> —
-          the figures the tiles below report. The <b>live</b> schema at head
-          <code>0018</code> carries two tables more, 74 and 998 columns: the
-          two beyond this contract are
-          <code>audit_chain_state</code>, an internal table from migration
-          <code>0011</code>, and <code>alembic_version</code>, which is
-          Alembic's own.
+          <strong>Online-only schema.</strong> This diagram reflects the
+          current model after migration <code>0020_remove_offline</code>:
+          <b>68 tables, 935 columns and 162 foreign keys</b>.
+          The devices, sync_operations, sync_cursors and device_data_scopes tables
+          and the device_id / local_sale_id / client_created_at columns have been
+          removed. The internal <code>audit_chain_state</code> and Alembic's
+          <code>alembic_version</code> remain outside this domain diagram.
         </p>
       </div>
       <div class="stats">
-        <div class="stat"><b id="sTables">72</b><span>Tables</span></div>
-        <div class="stat"><b id="sCols">993</b><span>Columns</span></div>
-        <div class="stat"><b id="sFks">174</b><span>Foreign keys</span></div>
+        <div class="stat"><b id="sTables">68</b><span>Tables</span></div>
+        <div class="stat"><b id="sCols">935</b><span>Columns</span></div>
+        <div class="stat"><b id="sFks">162</b><span>Foreign keys</span></div>
         <div class="stat"><b id="sGroups">11</b><span>Groups</span></div>
       </div>
     </header>
@@ -625,7 +623,7 @@
     </section>
 
     <div class="foot">
-      <div>Generated from <code>docs/database-planning.md</code> §2 (table inventory) and §3 (table detail). Regenerate with <code>python docs/_extract_erd.py</code>.</div>
+      <div>Generated from <code>docs/database-planning.md</code> §2 (table inventory) and §3 (table detail). Generated from the current model; offline tables and columns removed for the online-only schema.</div>
       <div>Money is <code>NUMERIC(14,2)</code>, rates <code>NUMERIC(7,4)</code>, quantities <code>INTEGER</code> — whole units, never <code>float</code>. Primary keys are <code>UUID</code>. Reference numbers are server-minted from <code>number_sequences</code>.</div>
     </div>
   </main>
@@ -1553,7 +1551,7 @@
      "enum": []
     }
    ],
-   "notes": "Allocation uses SELECT ... FOR UPDATE on the row. Two terminals never mint the same invoice number. The offline client never mints a number at all — it receives one after sync.",
+   "notes": "Allocation uses SELECT ... FOR UPDATE on the row. Two terminals never mint the same invoice number. Every number is server-minted.",
    "indexes": "UQ (sequence_key).",
    "constraints": "CHECK (next_value > 0); CHECK (padding_width BETWEEN 1 AND 12).",
    "relationships": "",
@@ -2263,7 +2261,7 @@
      "enum": []
     }
    ],
-   "notes": "The catalogue is 70 permissions in 15 groups after the corrections in spec §6, the Phase 5 sync permissions, the Phase 8 audit-integrity, device-revocation and session-binding permissions and Wave 6's notifications.view: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, sync 4, dashboard 1, stock 4, devices 3, audit_logs 2, notifications 2 and help 1 — 70 in all. The authoritative count is whatever the catalogue file contains at seed time; the Administrator role must be seeded with every permission in this table, and it is - all 70 of them. A typo in permission_key creates a silently unreachable permission, so the seed validates every key against the catalogue file and fails the migration on a mismatch. The four sync permissions are sync.push, sync.pull, sync.view_conflicts and sync.resolve_conflicts — reading a conflict and resolving one are separate rights, because resolving may discard an operation the server has already seen.",
+   "notes": "The catalogue is 63 permissions in 13 groups: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and help 1. The canonical catalogue is backend/app/core/permissions.py; the seed validates every key against it. The devices.* and sync.* keys were removed by migration 0020_remove_offline.",
    "indexes": "UQ (permission_key); IDX (group_key).",
    "constraints": "",
    "relationships": "",
@@ -2540,17 +2538,6 @@
      "enum": []
     },
     {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "The registered terminal, if any",
-     "raw_purpose": "The registered terminal, if any",
-     "enum": []
-    },
-    {
      "name": "revoked_at",
      "type": "TIMESTAMPTZ",
      "attrs": [],
@@ -2580,7 +2567,7 @@
      "enum": []
     }
    ],
-   "notes": "The session id rotates on login and on privilege change. Inactivity timeout default 30 minutes (server-side, not a cookie lifetime). Logout deletes the row — clearing a cookie is not logout.",
+   "notes": "Opaque server-side session. Only the token hash is stored. Sessions rotate on privilege change and are revoked on disable, role change and password change.",
    "indexes": "UQ (token_hash); IDX (staff_member_id); IDX (expires_at) for the cleanup worker.",
    "constraints": "CHECK (expires_at > issued_at).",
    "relationships": "",
@@ -2593,11 +2580,6 @@
     {
      "column": "rotated_from_id",
      "target_table": "staff_sessions",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
      "target_column": "id"
     }
    ]
@@ -2676,17 +2658,6 @@
      "enum": []
     },
     {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "Terminal",
-     "raw_purpose": "Terminal",
-     "enum": []
-    },
-    {
      "name": "attempted_at",
      "type": "TIMESTAMPTZ",
      "attrs": [
@@ -2706,11 +2677,6 @@
     {
      "column": "staff_member_id",
      "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
      "target_column": "id"
     }
    ]
@@ -6648,17 +6614,6 @@
      "enum": []
     },
     {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "The terminal",
-     "raw_purpose": "The terminal",
-     "enum": []
-    },
-    {
      "name": "idempotency_key",
      "type": "VARCHAR(128)",
      "attrs": [
@@ -6708,11 +6663,6 @@
     {
      "column": "actor_id",
      "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
      "target_column": "id"
     }
    ]
@@ -8310,18 +8260,6 @@
      "enum": []
     },
     {
-     "name": "local_sale_id",
-     "type": "UUID",
-     "attrs": [
-      "UQ",
-      "IDX"
-     ],
-     "raw_attrs": "NULL, UQ, IDX",
-     "purpose": "The offline client's UUID. Unique, nullable",
-     "raw_purpose": "The offline client's UUID. Unique, nullable",
-     "enum": []
-    },
-    {
      "name": "customer_id",
      "type": "UUID",
      "attrs": [
@@ -8389,40 +8327,6 @@
       "paid",
       "refunded"
      ]
-    },
-    {
-     "name": "source",
-     "type": "VARCHAR(10)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `'online'`",
-     "purpose": "online | offline",
-     "raw_purpose": "`online` \\| `offline`",
-     "enum": [
-      "online",
-      "offline"
-     ]
-    },
-    {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "The terminal",
-     "raw_purpose": "The terminal",
-     "enum": []
-    },
-    {
-     "name": "client_created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "When the client created the sale. Null for online sales",
-     "raw_purpose": "When the client created the sale. Null for online sales",
-     "enum": []
     },
     {
      "name": "subtotal",
@@ -8627,9 +8531,9 @@
      "enum": []
     }
    ],
-   "notes": "Money is never edited. A posted sale is immutable; a correction is a sale_return or a void with a reversing movement. payment_status is derived from SUM(sale_payments.amount) — it is stored for query performance and recomputed on every payment write, never accepted from a client. The calculation order is fixed: unit price → line discount → tax base → tax → line total → invoice discount → rounding → grand total.",
-   "indexes": "UQ (sale_number); UQ (local_sale_id) WHERE local_sale_id IS NOT NULL; UQ (idempotency_key) WHERE idempotency_key IS NOT NULL; IDX (customer_id, created_at DESC); IDX (status, created_at DESC); IDX (created_by, created_at DESC); IDX (created_at DESC); IDX (created_at) for reporting.",
-   "constraints": "CHECK (status IN ('pending','posted','partially_returned','returned','voided')); CHECK (payment_status IN ('unpaid','partial','paid','refunded')); CHECK (source IN ('online','offline')); CHECK (grand_total >= 0); CHECK (paid_amount >= 0).",
+   "notes": "Money is never edited. A posted sale is immutable; a correction is a sale_return or a void with a reversing movement. payment_status is derived from SUM(sale_payments.amount) — it is stored for query performance and recomputed on every payment write, never accepted from a client.",
+   "indexes": "UQ (sale_number); UQ (idempotency_key) WHERE idempotency_key IS NOT NULL; IDX (customer_id, created_at DESC); IDX (status, created_at DESC); IDX (created_by, created_at DESC); IDX (created_at DESC); IDX (created_at) for reporting.",
+   "constraints": "CHECK (status IN ('pending','posted','partially_returned','returned','voided')); CHECK (payment_status IN ('unpaid','partial','paid','refunded')); CHECK (grand_total >= 0); CHECK (paid_amount >= 0).",
    "relationships": "",
    "fks": [
     {
@@ -8645,11 +8549,6 @@
     {
      "column": "cash_register_session_id",
      "target_table": "cash_register_sessions",
-     "target_column": "id"
-    },
-    {
-     "column": "device_id",
-     "target_table": "devices",
      "target_column": "id"
     },
     {
@@ -12358,652 +12257,8 @@
    ]
   },
   {
-   "name": "devices",
-   "group": "Devices & audit",
-   "columns": [
-    {
-     "name": "id",
-     "type": "UUID",
-     "attrs": [
-      "PK"
-     ],
-     "raw_attrs": "PK",
-     "purpose": "Row identity",
-     "raw_purpose": "Row identity",
-     "enum": []
-    },
-    {
-     "name": "device_name",
-     "type": "VARCHAR(120)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Human-readable terminal name",
-     "raw_purpose": "Human-readable terminal name",
-     "enum": []
-    },
-    {
-     "name": "device_type",
-     "type": "VARCHAR(30)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `'pos'`",
-     "purpose": "pos | tablet | printer | other",
-     "raw_purpose": "`pos` \\| `tablet` \\| `printer` \\| `other`",
-     "enum": [
-      "pos",
-      "tablet",
-      "printer",
-      "other"
-     ]
-    },
-    {
-     "name": "device_key_hash",
-     "type": "VARCHAR(255)",
-     "attrs": [
-      "NN",
-      "UQ"
-     ],
-     "raw_attrs": "NN, UQ",
-     "purpose": "Hash of the device credential. Never a browser fingerprint",
-     "raw_purpose": "Hash of the device credential. **Never a browser fingerprint**",
-     "enum": []
-    },
-    {
-     "name": "serial_number",
-     "type": "VARCHAR(80)",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Hardware serial, for the owner's records",
-     "raw_purpose": "Hardware serial, for the owner's records",
-     "enum": []
-    },
-    {
-     "name": "registered_by",
-     "type": "UUID",
-     "attrs": [
-      "NN",
-      "FK"
-     ],
-     "raw_attrs": "NN, FK → `staff_members.id`",
-     "purpose": "Who registered it",
-     "raw_purpose": "Who registered it",
-     "enum": []
-    },
-    {
-     "name": "approved_by",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `staff_members.id`",
-     "purpose": "Who approved it",
-     "raw_purpose": "Who approved it",
-     "enum": []
-    },
-    {
-     "name": "approved_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Approval time",
-     "raw_purpose": "Approval time",
-     "enum": []
-    },
-    {
-     "name": "status",
-     "type": "VARCHAR(20)",
-     "attrs": [
-      "NN",
-      "IDX"
-     ],
-     "raw_attrs": "NN, DEFAULT `'pending'`, IDX",
-     "purpose": "pending | active | revoked",
-     "raw_purpose": "`pending` \\| `active` \\| `revoked`",
-     "enum": [
-      "pending",
-      "active",
-      "revoked"
-     ]
-    },
-    {
-     "name": "is_offline_enabled",
-     "type": "BOOLEAN",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `false`",
-     "purpose": "Whether the device may operate offline",
-     "raw_purpose": "Whether the device may operate offline",
-     "enum": []
-    },
-    {
-     "name": "last_seen_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Last contact",
-     "raw_purpose": "Last contact",
-     "enum": []
-    },
-    {
-     "name": "last_sync_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Last successful sync",
-     "raw_purpose": "Last successful sync",
-     "enum": []
-    },
-    {
-     "name": "revocation_reason",
-     "type": "TEXT",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Why it was revoked",
-     "raw_purpose": "Why it was revoked",
-     "enum": []
-    },
-    {
-     "name": "revoked_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Revocation time",
-     "raw_purpose": "Revocation time",
-     "enum": []
-    },
-    {
-     "name": "revoked_by",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `staff_members.id`",
-     "purpose": "Who revoked it",
-     "raw_purpose": "Who revoked it",
-     "enum": []
-    },
-    {
-     "name": "created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Insert time",
-     "raw_purpose": "Insert time",
-     "enum": []
-    },
-    {
-     "name": "updated_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Last update",
-     "raw_purpose": "Last update",
-     "enum": []
-    }
-   ],
-   "notes": "Only registered, approved devices may operate offline. Device identity is a hashed credential, never a browser fingerprint — fingerprints are spoofable and unstable. A revoked device is denied sync immediately, is audited, and is instructed to purge its local cache.",
-   "indexes": "UQ (device_key_hash); IDX (status); IDX (registered_by).",
-   "constraints": "CHECK (status IN ('pending','active','revoked')).",
-   "relationships": "",
-   "fks": [
-    {
-     "column": "registered_by",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "approved_by",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "revoked_by",
-     "target_table": "staff_members",
-     "target_column": "id"
-    }
-   ]
-  },
-  {
-   "name": "sync_operations",
-   "group": "Devices & audit",
-   "columns": [
-    {
-     "name": "id",
-     "type": "UUID",
-     "attrs": [
-      "PK"
-     ],
-     "raw_attrs": "PK",
-     "purpose": "Row identity",
-     "raw_purpose": "Row identity",
-     "enum": []
-    },
-    {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "NN",
-      "FK"
-     ],
-     "raw_attrs": "NN, FK → `devices.id`",
-     "purpose": "The submitting device",
-     "raw_purpose": "The submitting device",
-     "enum": []
-    },
-    {
-     "name": "operation_id",
-     "type": "UUID",
-     "attrs": [
-      "NN",
-      "UQ",
-      "IDX"
-     ],
-     "raw_attrs": "NN, UQ, IDX",
-     "purpose": "The client-generated operation id",
-     "raw_purpose": "The client-generated operation id",
-     "enum": []
-    },
-    {
-     "name": "operation_type",
-     "type": "VARCHAR(40)",
-     "attrs": [
-      "NN",
-      "IDX"
-     ],
-     "raw_attrs": "NN, IDX",
-     "purpose": "sale.create | customer.upsert | stock.snapshot",
-     "raw_purpose": "`sale.create` \\| `customer.upsert` \\| `stock.snapshot`",
-     "enum": [
-      "sale.create",
-      "customer.upsert",
-      "stock.snapshot"
-     ]
-    },
-    {
-     "name": "schema_version",
-     "type": "INTEGER",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `1`",
-     "purpose": "Client payload schema version",
-     "raw_purpose": "Client payload schema version",
-     "enum": []
-    },
-    {
-     "name": "idempotency_key",
-     "type": "VARCHAR(128)",
-     "attrs": [
-      "NN",
-      "UQ",
-      "IDX"
-     ],
-     "raw_attrs": "NN, UQ, IDX",
-     "purpose": "Generated once, reused on every retry",
-     "raw_purpose": "Generated once, reused on every retry",
-     "enum": []
-    },
-    {
-     "name": "payload_hash",
-     "type": "VARCHAR(128)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "SHA-256 of the payload. Detects an altered retry",
-     "raw_purpose": "SHA-256 of the payload. Detects an altered retry",
-     "enum": []
-    },
-    {
-     "name": "payload",
-     "type": "JSONB",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "The immutable payload, as received",
-     "raw_purpose": "The immutable payload, as received",
-     "enum": []
-    },
-    {
-     "name": "result_status",
-     "type": "VARCHAR(30)",
-     "attrs": [
-      "NN",
-      "IDX"
-     ],
-     "raw_attrs": "NN, IDX",
-     "purpose": "accepted | already_processed | rejected | conflict",
-     "raw_purpose": "`accepted` \\| `already_processed` \\| `rejected` \\| `conflict`",
-     "enum": [
-      "accepted",
-      "already_processed",
-      "rejected",
-      "conflict"
-     ]
-    },
-    {
-     "name": "result_body",
-     "type": "JSONB",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "The response returned to the client",
-     "raw_purpose": "The response returned to the client",
-     "enum": []
-    },
-    {
-     "name": "error_code",
-     "type": "VARCHAR(80)",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Machine-readable rejection code",
-     "raw_purpose": "Machine-readable rejection code",
-     "enum": []
-    },
-    {
-     "name": "error_params",
-     "type": "JSONB",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Error parameters",
-     "raw_purpose": "Error parameters",
-     "enum": []
-    },
-    {
-     "name": "client_created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "When the client created the operation",
-     "raw_purpose": "When the client created the operation",
-     "enum": []
-    },
-    {
-     "name": "processed_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "When the server processed it",
-     "raw_purpose": "When the server processed it",
-     "enum": []
-    },
-    {
-     "name": "duration_ms",
-     "type": "INTEGER",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "Processing time",
-     "raw_purpose": "Processing time",
-     "enum": []
-    },
-    {
-     "name": "created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Insert time",
-     "raw_purpose": "Insert time",
-     "enum": []
-    }
-   ],
-   "notes": "Each operation is processed in its own transaction — one failure does not block the batch. A duplicate returns the previous result instead of reprocessing. An operation whose payload_hash differs is a conflict — never auto-resolved, routed to a manager. This table is append-only. The unique indexes are partial — WHERE result_status <> 'conflict' — because a conflict is an event about an operation and has to be recorded as its own row: an operation may have several conflict rows but exactly one row for the outcome that decided its fate. The lookup that finds an existing operation excludes conflict rows for the same reason.",
-   "indexes": "UQ (operation_id) WHERE result_status <> 'conflict' (partial); UQ (idempotency_key) WHERE result_status <> 'conflict' (partial); IDX (device_id, processed_at DESC); IDX (result_status).",
-   "constraints": "CHECK (result_status IN ('accepted','already_processed','rejected','conflict')).",
-   "relationships": "",
-   "fks": [
-    {
-     "column": "device_id",
-     "target_table": "devices",
-     "target_column": "id"
-    }
-   ]
-  },
-  {
-   "name": "sync_cursors",
-   "group": "Devices & audit",
-   "columns": [
-    {
-     "name": "id",
-     "type": "UUID",
-     "attrs": [
-      "PK"
-     ],
-     "raw_attrs": "PK",
-     "purpose": "Row identity",
-     "raw_purpose": "Row identity",
-     "enum": []
-    },
-    {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "NN",
-      "FK"
-     ],
-     "raw_attrs": "NN, FK → `devices.id`",
-     "purpose": "The device",
-     "raw_purpose": "The device",
-     "enum": []
-    },
-    {
-     "name": "resource_type",
-     "type": "VARCHAR(40)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "medicines | batches | stock | customers | settings | permissions",
-     "raw_purpose": "`medicines` \\| `batches` \\| `stock` \\| `customers` \\| `settings` \\| `permissions`",
-     "enum": [
-      "medicines",
-      "batches",
-      "stock",
-      "customers",
-      "settings",
-      "permissions"
-     ]
-    },
-    {
-     "name": "last_version",
-     "type": "BIGINT",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `0`",
-     "purpose": "The highest version pulled for this resource",
-     "raw_purpose": "The highest version pulled for this resource",
-     "enum": []
-    },
-    {
-     "name": "last_pulled_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [],
-     "raw_attrs": "NULL",
-     "purpose": "When it was last pulled",
-     "raw_purpose": "When it was last pulled",
-     "enum": []
-    },
-    {
-     "name": "created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Insert time",
-     "raw_purpose": "Insert time",
-     "enum": []
-    },
-    {
-     "name": "updated_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Last update",
-     "raw_purpose": "Last update",
-     "enum": []
-    }
-   ],
-   "notes": "The client records the new cursor only after a successful apply. Pull is scoped by the caller's permissions — a cashier's device never pulls clinical notes it may not read.",
-   "indexes": "UQ (device_id, resource_type).",
-   "constraints": "",
-   "relationships": "",
-   "fks": [
-    {
-     "column": "device_id",
-     "target_table": "devices",
-     "target_column": "id"
-    }
-   ]
-  },
-  {
-   "name": "device_data_scopes",
-   "group": "Devices & audit",
-   "columns": [
-    {
-     "name": "id",
-     "type": "UUID",
-     "attrs": [
-      "PK"
-     ],
-     "raw_attrs": "PK",
-     "purpose": "Row identity",
-     "raw_purpose": "Row identity",
-     "enum": []
-    },
-    {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "NN",
-      "FK"
-     ],
-     "raw_attrs": "NN, FK → `devices.id`",
-     "purpose": "The device",
-     "raw_purpose": "The device",
-     "enum": []
-    },
-    {
-     "name": "resource_type",
-     "type": "VARCHAR(40)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "The resource scoped",
-     "raw_purpose": "The resource scoped",
-     "enum": []
-    },
-    {
-     "name": "scope_level",
-     "type": "VARCHAR(20)",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `'full'`",
-     "purpose": "full | minimal | none",
-     "raw_purpose": "`full` \\| `minimal` \\| `none`",
-     "enum": [
-      "full",
-      "minimal",
-      "none"
-     ]
-    },
-    {
-     "name": "staff_member_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `staff_members.id`",
-     "purpose": "The bound staff member, if any",
-     "raw_purpose": "The bound staff member, if any",
-     "enum": []
-    },
-    {
-     "name": "include_phi",
-     "type": "BOOLEAN",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN, DEFAULT `false`",
-     "purpose": "Whether PHI may be pulled",
-     "raw_purpose": "Whether PHI may be pulled",
-     "enum": []
-    },
-    {
-     "name": "granted_by",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `staff_members.id`",
-     "purpose": "Who granted the scope",
-     "raw_purpose": "Who granted the scope",
-     "enum": []
-    },
-    {
-     "name": "granted_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Grant time",
-     "raw_purpose": "Grant time",
-     "enum": []
-    },
-    {
-     "name": "created_at",
-     "type": "TIMESTAMPTZ",
-     "attrs": [
-      "NN"
-     ],
-     "raw_attrs": "NN",
-     "purpose": "Insert time",
-     "raw_purpose": "Insert time",
-     "enum": []
-    }
-   ],
-   "notes": "Clinical notes, attachments and prescription images are never cached offline in v1 (F-110). include_phi defaults to false and is the enforcement point for that rule.",
-   "indexes": "UQ (device_id, resource_type, staff_member_id).",
-   "constraints": "CHECK (scope_level IN ('full','minimal','none')); CHECK (NOT include_phi) unless the device is bound to a role holding prescriptions.clinical_notes.view.",
-   "relationships": "",
-   "fks": [
-    {
-     "column": "device_id",
-     "target_table": "devices",
-     "target_column": "id"
-    },
-    {
-     "column": "staff_member_id",
-     "target_table": "staff_members",
-     "target_column": "id"
-    },
-    {
-     "column": "granted_by",
-     "target_table": "staff_members",
-     "target_column": "id"
-    }
-   ]
-  },
-  {
    "name": "audit_logs",
-   "group": "Devices & audit",
+   "group": "Audit",
    "columns": [
     {
      "name": "id",
@@ -13117,17 +12372,6 @@
      "enum": []
     },
     {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "The terminal",
-     "raw_purpose": "The terminal",
-     "enum": []
-    },
-    {
      "name": "correlation_id",
      "type": "VARCHAR(64)",
      "attrs": [
@@ -13188,7 +12432,7 @@
   },
   {
    "name": "security_events",
-   "group": "Devices & audit",
+   "group": "Audit",
    "columns": [
     {
      "name": "id",
@@ -13209,8 +12453,8 @@
       "IDX"
      ],
      "raw_attrs": "NN, IDX",
-     "purpose": "login_success | login_failed | logout | session_revoked | password_changed | password_reset | permission_changed | two_factor_enabled | two_factor_failed | device_registered | device_approved | device_revoked | rate_limit_hit",
-     "raw_purpose": "`login_success` \\| `login_failed` \\| `logout` \\| `session_revoked` \\| `password_changed` \\| `password_reset` \\| `permission_changed` \\| `two_factor_enabled` \\| `two_factor_failed` \\| `device_registered` \\| `device_approved` \\| `device_revoked` \\| `rate_limit_hit`",
+     "purpose": "login_success | login_failed | logout | session_revoked | password_changed | password_reset | permission_changed | two_factor_enabled | two_factor_failed | rate_limit_hit",
+     "raw_purpose": "`login_success` \\| `login_failed` \\| `logout` \\| `session_revoked` \\| `password_changed` \\| `password_reset` \\| `permission_changed` \\| `two_factor_enabled` \\| `two_factor_failed` \\| `rate_limit_hit`",
      "enum": [
       "login_success",
       "login_failed",
@@ -13221,9 +12465,6 @@
       "permission_changed",
       "two_factor_enabled",
       "two_factor_failed",
-      "device_registered",
-      "device_approved",
-      "device_revoked",
       "rate_limit_hit"
      ]
     },
@@ -13293,17 +12534,6 @@
      "enum": []
     },
     {
-     "name": "device_id",
-     "type": "UUID",
-     "attrs": [
-      "FK"
-     ],
-     "raw_attrs": "NULL, FK → `devices.id`",
-     "purpose": "The terminal",
-     "raw_purpose": "The terminal",
-     "enum": []
-    },
-    {
      "name": "metadata",
      "type": "JSONB",
      "attrs": [
@@ -13346,7 +12576,7 @@
   },
   {
    "name": "prescription_attachments",
-   "group": "Devices & audit",
+   "group": "Audit",
    "columns": [
     {
      "name": "id",
@@ -13459,7 +12689,7 @@
      "enum": []
     }
    ],
-   "notes": "Files are served through an authorising endpoint, and every access is logged (F-53). Upload validates content type, extension, size and filename. Attachments are never cached offline.",
+   "notes": "Files are served through an authorising endpoint, and every access is logged (F-53). Upload validates content type, extension, size and filename. Attachments are never stored in browser storage.",
    "indexes": "IDX (prescription_id).",
    "constraints": "CHECK (file_size > 0); CHECK (file_size <= 10485760) — 10 MB limit.",
    "relationships": "",
@@ -13490,9 +12720,9 @@
     "Config": "#1f6b4a", "Access": "#245a86", "Catalogue": "#5b3d8a",
     "Purchasing": "#a8620a", "Stock": "#2f8c62", "Customers": "#a33228",
     "Sales": "#1f6b4a", "Prescriptions": "#5b3d8a", "Finance": "#a8620a",
-    "Notifications": "#245a86", "Devices & audit": "#a33228"
+    "Notifications": "#245a86", "Audit": "#a33228"
   };
-  const GROUP_ORDER = ["Config","Access","Catalogue","Purchasing","Stock","Customers","Sales","Prescriptions","Finance","Notifications","Devices & audit"];
+  const GROUP_ORDER = ["Config","Access","Catalogue","Purchasing","Stock","Customers","Sales","Prescriptions","Finance","Notifications","Audit"];
 
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.getElementById("canvas");
