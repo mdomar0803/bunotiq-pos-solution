@@ -42,8 +42,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
-import { changePassword } from "@/lib/api/auth";
 import {
+  changeOwnPassword,
   getOwnProfile,
   updateOwnProfile,
   type StaffProfile,
@@ -321,7 +321,7 @@ function ChangePassword() {
     if (next !== confirm) return;
 
     const failure = await run(() =>
-      changePassword({
+      changeOwnPassword({
         current_password: current,
         new_password: next,
       }),

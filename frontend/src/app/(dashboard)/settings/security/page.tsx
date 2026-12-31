@@ -3,16 +3,19 @@
 /**
  * The security settings page.
  *
- * **Two different things are on this screen, and both of them are real
- * now.**
+ * **Three things are on this screen, and all of them are real.**
  *
- * The password change is real. `POST /api/v1/auth/password/change`
- * exists, it records a security event and an audit row, and the server
- * enforces its own policy. The old page had three password fields that
- * could be typed into and went nowhere — and **no button at all**, so
- * the section titled "Change Password" could not change a password.
+ * The password change calls `POST /api/v1/auth/password/change`, which
+ * records a security event and an audit row and enforces the server's
+ * own policy. The old page had three password fields that could be
+ * typed into and went nowhere — and **no button at all**, so the
+ * section titled "Change Password" could not change a password.
  *
- * The policy is now **the server's own answer**.
+ * Two-factor authentication is enrolled and disabled from the server:
+ * `POST /api/v1/auth/2fa/enrol`, `verify` and `disable`, with the
+ * current state read from `GET /api/v1/staff/me`.
+ *
+ * The policy is **the server's own answer**.
  * `GET /api/v1/settings/security` reads the same constants the password
  * validator, the rate limiter and the session service enforce with, so
  * the figures below are the rules actually in force — not the guesses
@@ -28,7 +31,7 @@
  */
 
 import { useState } from "react";
-import { KeyRound, Lock, Shield } from "lucide-react";
+import { Lock } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ResourceState } from "@/components/ui/resource-state";
 import { ActionButton } from "@/components/ui/action-button";
@@ -38,6 +41,7 @@ import { changePassword } from "@/lib/api/auth";
 import { fetchSecurityPolicy } from "@/lib/api/security";
 import { PasswordField } from "@/components/settings/password-field";
 import { SecurityPolicyView } from "@/components/settings/security-policy";
+import { TwoFactorSection } from "@/components/settings/two-factor-section";
 
 export default function SecuritySettingsPage() {
   const { t } = useMessages();
@@ -154,27 +158,7 @@ export default function SecuritySettingsPage() {
         {policy.data ? <SecurityPolicyView policy={policy.data} /> : null}
       </ResourceState>
 
-      <div className="rounded-lg border border-line bg-panel p-5">
-        <h2 className="flex items-center gap-2 text-[15.5px] font-medium tracking-tight text-strong">
-          <Shield className="size-4" strokeWidth={1.9} aria-hidden="true" />
-          {t("settings.security.twoFactor.title")}
-        </h2>
-
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-          {t("settings.security.twoFactor.detail")}
-        </p>
-      </div>
-
-      <div className="rounded-lg border border-line bg-panel p-5">
-        <h2 className="flex items-center gap-2 text-[15.5px] font-medium tracking-tight text-strong">
-          <KeyRound className="size-4" strokeWidth={1.9} aria-hidden="true" />
-          {t("settings.security.twoFactor.enrol.title")}
-        </h2>
-
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-          {t("settings.security.twoFactor.enrol.detail")}
-        </p>
-      </div>
+      <TwoFactorSection />
     </div>
   );
 }

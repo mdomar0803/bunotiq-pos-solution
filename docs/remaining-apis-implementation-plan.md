@@ -22,7 +22,7 @@ this table is the checklist.
 | 0 | Preparation & decisions | Complete | Baseline lint/type-check green; decisions recorded |
 | 1 | 9 missing API client wrappers | Complete | 9 wrappers added; lint, tsc and build green; 0 backend routes without a wrapper |
 | 2 | Audit trail UI (3 endpoints) | Complete | List, detail, verify, rebuild wired; lint, tsc and build green |
-| 3 | Auth 2FA & own password (4 endpoints) | Not started | Enrol → verify → disable + profile password |
+| 3 | Auth 2FA & own password (4 endpoints) | Complete | Enrol → verify → disable + profile password; lint, tsc and build green |
 | 4 | Catalogue management (14 endpoints) | Not started | All 14 endpoints reachable from UI |
 | 5 | Customers (4 endpoints) | Not started | Edit/detail/transactions + group edit |
 | 6 | Finance (9 endpoints) | Not started | Register/expense/income flows verified |
@@ -290,10 +290,10 @@ work against the live API; permission and failure states render correctly.
 
 Endpoints:
 
-- [ ] `POST /api/v1/auth/2fa/enrol`
-- [ ] `POST /api/v1/auth/2fa/verify`
-- [ ] `POST /api/v1/auth/2fa/disable`
-- [ ] `POST /api/v1/staff/me/password`
+- [x] `POST /api/v1/auth/2fa/enrol`
+- [x] `POST /api/v1/auth/2fa/verify`
+- [x] `POST /api/v1/auth/2fa/disable`
+- [x] `POST /api/v1/staff/me/password`
 
 Files to edit:
 
@@ -307,35 +307,61 @@ Files to edit:
 
 Steps:
 
-1. [ ] Replace the two informational “Two-factor authentication” cards on the
+1. [x] Replace the two informational “Two-factor authentication” cards on the
       Security page with a real section:
    - Fetch current 2FA state from `getOwnProfile()` (or session/profile data
      if already available) and show enabled/disabled.
    - “Set up 2FA” calls `enrolTwoFactor()`.
-2. [ ] Enrolment modal/wizard:
+2. [x] Enrolment modal/wizard:
    - Show `qr_payload` (QR image) and `provisioning_uri` (copyable) plus
      one-time `recovery_codes` list with copy/download action.
    - Warn that recovery codes are shown only once.
    - Code input (6 digits) → `verifyTwoFactor({ code })`.
    - On success: close wizard, refresh profile, show 2FA enabled.
    - Handle invalid/expired codes and cancel without enabling.
-3. [ ] Disable 2FA:
+3. [x] Disable 2FA:
    - Button opens modal requiring current password → `disableTwoFactor({ current_password })`.
    - On success refresh state; show invalid-credentials error mapped to
      user-friendly message.
-4. [ ] Wire `POST /staff/me/password`:
+4. [x] Wire `POST /staff/me/password`:
    - Use `changeOwnPassword` in the profile page's “Change password” form
      (or add that form if the profile page lacks one).
    - Keep `POST /auth/password/change` in `/settings/security`.
    - Both forms call the same validation/error rendering conventions.
-5. [ ] Update misleading i18n copy in both locales (current keys claim 2FA
+5. [x] Update misleading i18n copy in both locales (current keys claim 2FA
       can only be enrolled from the sign-in screen).
-6. [ ] Confirm the login flow still handles 2FA prompts unchanged (no
+6. [x] Confirm the login flow still handles 2FA prompts unchanged (no
       regression to `login-form.tsx`).
 
 **Acceptance:** enrol → verify → enabled → disable works end-to-end; recovery
 codes displayed once; `/profile` calls staff/me/password while
 `/settings/security` calls auth/password/change.
+
+### Phase 3 completion evidence (recorded 31 December 2026)
+
+- Added `frontend/src/components/settings/two-factor-section.tsx` and replaced
+  the two informational 2FA cards on `/settings/security` with a server-backed
+  section: state read from `GET /staff/me`, enabled/disabled badge, loading,
+  error-with-retry, success notices, and “Set up 2FA” / “Disable 2FA” actions.
+- Enrolment wizard calls `enrolTwoFactor()`, displays `qr_payload` as a base64
+  PNG, shows the copyable `provisioning_uri`, lists the one-time
+  `recovery_codes` with copy and text-file download, warns they are shown only
+  once, and verifies a 6-digit code through `verifyTwoFactor({ code })`.
+  Closing/cancelling leaves 2FA off; invalid codes show a mapped translated
+  message; success clears the one-time secret state, refreshes the profile and
+  shows the enabled state.
+- Disable modal requires the current password, calls
+  `disableTwoFactor({ current_password })`, maps `auth.invalid_credentials` to
+  a translated message, refreshes the profile on success, and clears password
+  state on unmount.
+- `/profile` now calls `changeOwnPassword` (`POST /staff/me/password`);
+  `/settings/security` remains the only caller of `changePassword`
+  (`POST /auth/password/change`). No other screen calls either endpoint.
+- Updated the misleading 2FA copy and added 30 new keys in both `en.json` and
+  `bn.json`. `login-form.tsx` was left unchanged.
+- Verification: `npm run lint` passes, `npx tsc --noEmit` passes,
+  `npm run build` passes (63 routes); `en.json` and `bn.json` are in parity at
+  1,448 keys each.
 
 ---
 
@@ -894,10 +920,10 @@ is implemented and verified.
 - [x] `GET /audit-logs/{audit_log_id}`
 
 ### Phase 3 auth & own password (4)
-- [ ] `POST /auth/2fa/enrol`
-- [ ] `POST /auth/2fa/verify`
-- [ ] `POST /auth/2fa/disable`
-- [ ] `POST /staff/me/password`
+- [x] `POST /auth/2fa/enrol`
+- [x] `POST /auth/2fa/verify`
+- [x] `POST /auth/2fa/disable`
+- [x] `POST /staff/me/password`
 
 ### Phase 4 catalogue (14)
 - [ ] `PATCH /categories/{category_id}`
