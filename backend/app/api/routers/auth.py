@@ -18,7 +18,8 @@ response body. The CSRF token is issued at login and echoed back on every
 mutating request.
 """
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
@@ -60,16 +61,54 @@ log = get_logger("bunotiq.auth")
 _SESSION_COOKIE_MAX_AGE = security_settings.SESSION_ABSOLUTE_TIMEOUT_MIN * 60
 
 
-def _set_session_cookie(response: Response, token: str) -> None:
-    """Put the raw session token in the `HttpOnly` cookie."""
-    response.set_cookie(
-        value=token,
-        max_age=_SESSION_COOKIE_MAX_AGE,
-        **session_service.session_cookie_settings(),
+def _is_cross_origin(request: Request) -> bool:
+    """Whether a browser sent this request from another origin."""
+    origin = request.headers.get("origin")
+    if not origin:
+        return False
+    parsed = urlsplit(origin)
+    if not parsed.hostname or not request.url.hostname:
+        return False
+    return (
+        parsed.hostname != request.url.hostname
+        or parsed.scheme != request.url.scheme
     )
 
 
-def _set_csrf_cookie(response: Response, csrf_token: str) -> None:
+def _cookie_samesite(
+    request: Request, configured: Literal["lax", "strict", "none"]
+) -> Literal["lax", "strict", "none"]:
+    """Use `SameSite=None` for a cross-origin browser frontend.
+
+    A separately hosted frontend (Vercel calling a Render API, for example)
+    is a cross-site request. `SameSite=Lax` cookies are then stored but
+    never sent on the follow-up fetch, so login succeeds and every
+    authenticated request answers 401. `None` is only safe with `Secure`,
+    which the settings force on in production.
+    """
+    if (
+        configured != "none"
+        and security_settings.SESSION_COOKIE_SECURE
+        and _is_cross_origin(request)
+    ):
+        return "none"
+    return configured
+
+
+def _set_session_cookie(response: Response, token: str, request: Request) -> None:
+    """Put the raw session token in the `HttpOnly` cookie."""
+    settings = session_service.session_cookie_settings()
+    settings["samesite"] = _cookie_samesite(request, settings["samesite"])
+    response.set_cookie(
+        value=token,
+        max_age=_SESSION_COOKIE_MAX_AGE,
+        **settings,
+    )
+
+
+def _set_csrf_cookie(
+    response: Response, csrf_token: str, request: Request
+) -> None:
     """Put the CSRF token in a **readable** cookie.
 
     It is deliberately not `HttpOnly`: the frontend has to read it to put
@@ -82,7 +121,7 @@ def _set_csrf_cookie(response: Response, csrf_token: str) -> None:
         key=security_settings.CSRF_COOKIE_NAME,
         httponly=False,
         secure=security_settings.SESSION_COOKIE_SECURE,
-        samesite=security_settings.CSRF_COOKIE_SAMESITE,
+        samesite=_cookie_samesite(request, security_settings.CSRF_COOKIE_SAMESITE),
         path=security_settings.SESSION_COOKIE_PATH,
     )
 
@@ -166,8 +205,8 @@ async def login(
     await session.commit()
 
     csrf_token = generate_csrf_token()
-    _set_session_cookie(response, raw_token)
-    _set_csrf_cookie(response, csrf_token)
+    _set_session_cookie(response, raw_token, request)
+    _set_csrf_cookie(response, csrf_token, request)
 
     return _session_body(
         AuthContext(
@@ -230,14 +269,14 @@ async def logout(
         path=security_settings.SESSION_COOKIE_PATH,
         secure=security_settings.SESSION_COOKIE_SECURE,
         httponly=True,
-        samesite=security_settings.SESSION_COOKIE_SAMESITE,
+        samesite=_cookie_samesite(request, security_settings.SESSION_COOKIE_SAMESITE),
     )
     response.delete_cookie(
         security_settings.CSRF_COOKIE_NAME,
         path=security_settings.SESSION_COOKIE_PATH,
         secure=security_settings.SESSION_COOKIE_SECURE,
         httponly=False,
-        samesite=security_settings.CSRF_COOKIE_SAMESITE,
+        samesite=_cookie_samesite(request, security_settings.CSRF_COOKIE_SAMESITE),
     )
     return response
 
@@ -274,7 +313,7 @@ async def current_session(
     csrf_token = request.cookies.get(security_settings.CSRF_COOKIE_NAME)
     if not csrf_token:
         csrf_token = generate_csrf_token()
-        _set_csrf_cookie(response, csrf_token)
+        _set_csrf_cookie(response, csrf_token, request)
 
     expires_at = session_row.expires_at if session_row else None
     return {

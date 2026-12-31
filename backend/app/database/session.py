@@ -23,6 +23,10 @@ async_engine = create_async_engine(
     pool_size=db_settings.DATABASE_POOL_SIZE,
     max_overflow=db_settings.DATABASE_MAX_OVERFLOW,
     pool_timeout=db_settings.DATABASE_POOL_TIMEOUT,
+    # A hosted PostgreSQL drops idle connections; checking the pooled
+    # connection before handing it out turns that into a reconnect instead
+    # of a 500 `connection is closed`.
+    pool_pre_ping=True,
     # The session timezone stays on UTC so that TIMESTAMPTZ reads are
     # unambiguous. Business dates are computed in Asia/Dhaka in the
     # application layer (spec §4).
