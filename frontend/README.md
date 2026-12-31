@@ -11,13 +11,16 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). The frontend calls the API
-on `/api/v1`. In development `next.config.ts` rewrites `/api/*` to the API on
-`http://127.0.0.1:8000`, so **the backend only needs to be running** — the
+on `/api/v1`. In development `next.config.ts` rewrites `/api/v1/*` to the API
+on `http://127.0.0.1:8000`, so **the backend only needs to be running** — the
 browser still sees a single origin, so the session cookie stays first-party
 and no CORS is involved.
 
 For a separately hosted API (for example a Vercel frontend calling an API on
 another domain), set `NEXT_PUBLIC_API_BASE` — see `frontend/.env.example`.
+Next.js proxies `/api/v1/*` to that API server-side, so the browser still only
+talks to its own origin and the session cookie stays first-party (required in
+private/incognito windows and by browsers that block third-party cookies).
 By default, same-origin production relies on the `/api/*` path being routed to
 the FastAPI process.
 

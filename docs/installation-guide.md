@@ -111,9 +111,9 @@ Notes:
 There are two supported layouts:
 
 **Same origin (default).** In development, `frontend/next.config.ts` rewrites
-`/api/*` to `http://127.0.0.1:8000/api/*`, so the browser sees one origin. For
-a built install, route `/api/*` to the FastAPI process through the same local
-reverse proxy or same-origin server. Cookies stay first-party with
+`/api/v1/*` to `http://127.0.0.1:8000/api/v1/*`, so the browser sees one
+origin. For a built install, route `/api/*` to the FastAPI process through the
+same local reverse proxy or same-origin server. Cookies stay first-party with
 `SameSite=Lax`.
 
 **Separate API origin (for example frontend on Vercel).**
@@ -124,25 +124,21 @@ reverse proxy or same-origin server. Cookies stay first-party with
    - `APP_ENV=production`
    - `CORS_ORIGINS=https://your-frontend.vercel.app` (comma-separate any
      preview/custom domains; exact origins, no trailing slash)
-   - `SESSION_COOKIE_SAMESITE=none`
-   - `CSRF_COOKIE_SAMESITE=none`
    - serve the API over HTTPS so the forced `Secure` cookies are accepted.
 3. Frontend environment (Vercel → Project → Settings → Environment Variables),
    for Production and Preview:
    - `NEXT_PUBLIC_API_BASE=https://api.your-pharmacy.com/api/v1`
-   - redeploy after changing it — Next.js inlines `NEXT_PUBLIC_*` values at
-     build time.
-4. The frontend's CSP automatically allows that exact API origin in
-   `connect-src` and `img-src`.
+   - redeploy after changing it — Next.js reads it at build time.
+4. Next.js proxies the browser's same-origin `/api/v1/*` requests to that API
+   server-side. The browser never calls the API origin directly, so the
+   session cookie is first-party and works in private/incognito windows and
+   browsers that block third-party cookies. The CSP stays `'self'` only.
 
-On a different site (for example `*.vercel.app` calling a separate API
-domain), the cross-site cookies need `SameSite=None; Secure`. Where the
-frontend and API share a registrable domain (for example
-`app.example.com` and `api.example.com`), `SameSite=Lax` also works and is
-preferable; third-party cookie blocking in some browsers can otherwise
-interfere with the session cookie. Either way, the session cookie stays
-`HttpOnly`; the frontend receives the CSRF token in the login/session
-response body and keeps it in memory.
+The explicit `SESSION_COOKIE_SAMESITE=none` and `CSRF_COOKIE_SAMESITE=none`
+settings remain available for deployments that deliberately call the API
+directly cross-origin instead of using the proxy. Either way, the session
+cookie stays `HttpOnly`; the frontend receives the CSRF token in the
+login/session response body and keeps it in memory.
 
 ---
 

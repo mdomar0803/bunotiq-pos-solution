@@ -4,32 +4,12 @@
  * Every request carries the session cookie. Mutating requests also carry
  * the double-submit CSRF token.
  *
- * The API may live on the same origin (local development, same-origin
- * deployment) or on another origin (`NEXT_PUBLIC_API_BASE`). On another
- * origin `document.cookie` cannot see the API's CSRF cookie, so the token
- * returned by `/auth/login` and `/auth/session` is kept in memory.
+ * The browser always calls `/api/v1` on its own origin. Next.js proxies that
+ * path to the API host when one is configured, so the session cookie stays
+ * first-party and is accepted even in private/incognito windows.
  */
 
-function resolveApiBase(): string {
-  const raw = process.env.NEXT_PUBLIC_API_BASE?.trim();
-  if (!raw) return "/api/v1";
-
-  const trimmed = raw.replace(/\/+$/, "");
-  if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const url = new URL(trimmed);
-      // A bare origin means the standard `/api/v1` prefix.
-      if (url.pathname === "" || url.pathname === "/") {
-        return `${url.origin}/api/v1`;
-      }
-    } catch {
-      // Fall through to the literal value; the request will fail visibly.
-    }
-  }
-  return trimmed;
-}
-
-export const API_BASE = resolveApiBase();
+export const API_BASE = "/api/v1";
 
 /**
  * The name of the CSRF cookie the server sets.
