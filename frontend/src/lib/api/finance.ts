@@ -174,13 +174,25 @@ export function closeRegisterSession(
   );
 }
 
-/** Mark a closed session's variance as reviewed. */
+/** The body of a review. The note is optional and capped by the server. */
+export type RegisterSessionReview = {
+  note?: string | null;
+};
+
+/**
+ * Mark a closed session's variance as reviewed.
+ *
+ * A session that is still `open` cannot be reviewed — the server refuses
+ * it. An already-`reviewed` session is returned as it is, so the call is
+ * safe to retry.
+ */
 export function reviewRegisterSession(
   id: string,
+  body: RegisterSessionReview = {},
 ): Promise<DataResponse<RegisterSession>> {
   return post<DataResponse<RegisterSession>>(
     `/cash-register-sessions/${id}/review`,
-    {},
+    body,
   );
 }
 
@@ -282,15 +294,20 @@ export type ExpenseCreate = {
 /**
  * The body of an expense patch.
  *
- * **The amount is absent.** Money that has been recorded is not
- * rewritten: a mistake is a cancellation, and a cancellation keeps the
- * row and writes a reversing ledger entry. The server refuses an amount
- * change on a posted expense.
+ * **The amount and the tax are absent.** An expense is `posted` the moment
+ * it is created, and money that has been recorded is not rewritten: a
+ * mistake is a cancellation, and a cancellation keeps the row and writes a
+ * reversing ledger entry. The server refuses an amount or tax change on a
+ * posted expense, so the client does not offer the fields at all.
+ *
+ * A `cancelled` expense cannot be edited either — the server refuses the
+ * whole patch.
  */
 export type ExpenseUpdate = {
-  description?: string;
+  expense_date?: IsoDate;
   category?: ExpenseCategory;
-  tax_amount?: string;
+  description?: string;
+  payment_method_id?: string;
   vendor_name?: string | null;
   receipt_number?: string | null;
   notes?: string | null;

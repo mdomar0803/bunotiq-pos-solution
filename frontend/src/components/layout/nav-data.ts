@@ -281,7 +281,9 @@ export const navItems: NavItem[] = [
       {
         label: "Income",
         href: "/finance/income",
-        permission: "finance.manage_expenses",
+        // The backend guards every income route with this permission —
+        // not `manage_expenses`, which the expenses screen uses.
+        permission: "finance.view_transactions",
         icon: TrendingUp,
       },
       {

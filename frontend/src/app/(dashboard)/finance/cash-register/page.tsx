@@ -22,6 +22,7 @@ import {
   DollarSign,
   Download,
   Lock,
+  Plus,
   ShoppingCart,
   TrendingDown,
   Unlock,
@@ -35,6 +36,8 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { Pagination } from "@/components/inventory/pagination";
+import { RowMenu, type RowMenuAction } from "@/components/inventory/row-menu";
+import { StatusBadge } from "@/components/inventory/status-badge";
 import { Modal } from "@/components/inventory/modal";
 import {
   SelectField,
@@ -42,6 +45,12 @@ import {
   TextField,
 } from "@/components/inventory/modal-fields";
 import { ResourceState } from "@/components/ui/resource-state";
+import {
+  CreateRegisterModal,
+  RegisterSessionDetailModal,
+  ReviewRegisterSessionModal,
+} from "@/components/finance/register-session-modals";
+import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
@@ -52,6 +61,7 @@ import {
   openRegisterSession,
   type CashMovement,
   type CashRegister,
+  type RegisterSession,
 } from "@/lib/api/finance";
 import {
   formatCurrency,
@@ -78,23 +88,54 @@ const movementConfig: Record<
 
 export default function CashRegisterPage() {
   const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
 
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [closeOpen, setCloseOpen] = useState(false);
   const [openOpen, setOpenOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
-  const registers = useResource(() => listCashRegisters(), []);
+  // One session drives both session dialogs, so a row's actions share a
+  // single selection. `null` closes them.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  // The server guards every cash-register route with this permission, so
+  // the screen mirrors it: without it the lists would 403 on every load.
+  const canUse = can("finance.cash_register");
+
+  const registers = useResource(
+    () => (canUse ? listCashRegisters() : Promise.resolve(null)),
+    [canUse],
+  );
 
   // The **open** session, across every register. There is one open
   // session per register (DEC-15), so a drawer that is open is the one
   // the till is working against.
-  const sessions = useResource(
-    () => listRegisterSessions({ status: "open", page_size: 100 }),
-    [],
+  //
+  // It is asked for by status, not found by scanning a page of history:
+  // the list is newest-first and capped at 100 rows, so an old drawer
+  // that is still open would fall off the end of a mixed page.
+  const openSessions = useResource(
+    () =>
+      canUse
+        ? listRegisterSessions({ status: "open", page_size: 100 })
+        : Promise.resolve(null),
+    [canUse],
   );
 
-  const openSession = sessions.data?.data?.[0] ?? null;
+  const openSession = openSessions.data?.data?.[0] ?? null;
+
+  // Every session, for the table below — the closed ones are where a
+  // variance is reviewed.
+  const sessions = useResource(
+    () =>
+      canUse
+        ? listRegisterSessions({ page_size: 100 })
+        : Promise.resolve(null),
+    [canUse],
+  );
 
   const movements = useResource(
     () =>
@@ -200,6 +241,129 @@ export default function CashRegisterPage() {
     return register?.name ?? openSession.register_name;
   }, [openSession, registers.data]);
 
+  const sessionRows: RegisterSession[] = sessions.data?.data ?? [];
+
+  const sessionColumns: TableColumn<RegisterSession>[] = [
+    {
+      header: t("finance.cashRegister.selectRegister"),
+      cell: (row) => (
+        <span className="text-[13px] font-medium whitespace-nowrap text-strong">
+          {row.register_name ?? row.cash_register_id}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.cashRegister.sessionStatus"),
+      cell: (row) => (
+        <StatusBadge tone={row.status === "open" ? "positive" : "neutral"}>
+          {row.status === "open"
+            ? t("finance.cashRegister.open")
+            : row.status === "closed"
+              ? t("finance.cashRegister.closed")
+              : row.status === "reviewed"
+                ? t("finance.cashRegister.reviewed")
+                : row.status}
+        </StatusBadge>
+      ),
+    },
+    {
+      header: t("finance.cashRegister.openingBalance"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] whitespace-nowrap tabular-nums">
+          {formatCurrency(row.opening_float, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.cashRegister.expectedCash"),
+      align: "right",
+      cell: (row) => (
+        <span className="text-[13px] whitespace-nowrap tabular-nums">
+          {formatCurrency(row.expected_cash, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.cashRegister.variance"),
+      align: "right",
+      cell: (row) => (
+        <span
+          className={cn(
+            "text-[13px] font-semibold whitespace-nowrap tabular-nums",
+            Number(row.variance_amount) < 0
+              ? "text-negative"
+              : Number(row.variance_amount) > 0
+                ? "text-positive"
+                : "text-strong",
+          )}
+        >
+          {formatCurrency(row.variance_amount, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("finance.cashRegister.openedAt"),
+      cell: (row) => (
+        <span className="text-[12.5px] whitespace-nowrap text-faint">
+          {formatDateTime(row.opened_at, locale)}
+        </span>
+      ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (row) => {
+        // The server refuses to review an open session, and returns an
+        // already-reviewed one untouched — so review is offered only for
+        // the state that can still change.
+        const canReview = row.status === "closed";
+
+        const actions: RowMenuAction[] = [
+          {
+            label: t("common.view"),
+            onSelect: () => setViewingId(row.id),
+          },
+          ...(canReview
+            ? [
+                {
+                  label: t("finance.cashRegister.review"),
+                  onSelect: () => setReviewingId(row.id),
+                },
+              ]
+            : []),
+        ];
+
+        return (
+          <div className="flex justify-end">
+            <RowMenu label={row.register_name ?? row.id} actions={actions} />
+          </div>
+        );
+      },
+    },
+  ];
+
+  // Without the permission the server would refuse every request, so the
+  // screen says so instead of showing a drawer that cannot load.
+  if (!sessionLoading && !canUse) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("finance.cashRegister.title")}
+          description={t("finance.cashRegister.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("finance.cashRegister.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("finance.cashRegister.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -210,6 +374,10 @@ export default function CashRegisterPage() {
             <ActionButton variant="outline">
               <Download className="size-4" strokeWidth={1.9} />
               {t("reports.export")}
+            </ActionButton>
+            <ActionButton variant="outline" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-4" strokeWidth={1.9} />
+              {t("finance.cashRegister.newRegister")}
             </ActionButton>
             {openSession ? (
               <ActionButton variant="primary" onClick={() => setCloseOpen(true)}>
@@ -308,11 +476,37 @@ export default function CashRegisterPage() {
         />
       </ResourceState>
 
+      {/* Every session, open or not: the open drawer is the summary above,
+          and a closed one is where a variance is reviewed. */}
+      <div className="space-y-3">
+        <h2 className="text-[14px] font-semibold text-strong">
+          {t("finance.cashRegister.sessions")}
+        </h2>
+
+        <ResourceState
+          loading={sessions.loading}
+          error={sessions.error}
+          empty={sessionRows.length === 0}
+          hasRows={sessionRows.length > 0}
+          emptyMessage={t("finance.cashRegister.sessionsEmpty")}
+          onRetry={sessions.reload}
+        >
+          <DataTable
+            columns={sessionColumns}
+            rows={sessionRows}
+            getRowKey={(row) => row.id}
+            minWidth="min-w-[1000px]"
+            emptyMessage={t("finance.cashRegister.sessionsEmpty")}
+          />
+        </ResourceState>
+      </div>
+
       <CloseRegisterModal
         open={closeOpen}
         sessionId={openSession?.id ?? null}
         onClose={() => setCloseOpen(false)}
         onSaved={() => {
+          openSessions.reload();
           sessions.reload();
           movements.reload();
         }}
@@ -322,8 +516,40 @@ export default function CashRegisterPage() {
         open={openOpen}
         registers={registers.data?.data ?? []}
         onClose={() => setOpenOpen(false)}
-        onSaved={sessions.reload}
+        onSaved={() => {
+          openSessions.reload();
+          sessions.reload();
+        }}
       />
+
+      {/* A dialog mounts only while it is open: a dialog that has never
+          been opened spends no request, and a different row gets a fresh
+          mount. */}
+      {createOpen ? (
+        <CreateRegisterModal
+          onClose={() => setCreateOpen(false)}
+          onSaved={registers.reload}
+        />
+      ) : null}
+
+      {viewingId ? (
+        <RegisterSessionDetailModal
+          sessionId={viewingId}
+          onClose={() => setViewingId(null)}
+        />
+      ) : null}
+
+      {reviewingId ? (
+        <ReviewRegisterSessionModal
+          sessionId={reviewingId}
+          onClose={() => setReviewingId(null)}
+          onSaved={() => {
+            openSessions.reload();
+            sessions.reload();
+            movements.reload();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

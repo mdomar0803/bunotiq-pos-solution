@@ -25,7 +25,7 @@ this table is the checklist.
 | 3 | Auth 2FA & own password (4 endpoints) | Complete | Enrol → verify → disable + profile password; lint, tsc and build green |
 | 4 | Catalogue management (14 endpoints) | Complete | All 14 endpoints wired (edit/CURD/conversions); lint, tsc and build green |
 | 5 | Customers (4 endpoints) | Complete | Edit/detail/transactions + group edit; lint, tsc and build green |
-| 6 | Finance (9 endpoints) | Not started | Register/expense/income flows verified |
+| 6 | Finance (9 endpoints) | Complete, 1 blocked | 8 of 9 endpoints verified end-to-end; `POST /cash-registers` is wired but cannot succeed — backend defect recorded. Lint, tsc and build green |
 | 7 | Prescriptions (7 endpoints) | Not started | Edit, history, attachments verified |
 | 8 | Purchasing (10 endpoints) | Not started | Supplier/PO/GRN/purchase/return verified |
 | 9 | Quotations, roles, staff (6 endpoints) | Not started | Edit/detail/roles/reset verified |
@@ -474,10 +474,10 @@ works.
 
 Endpoints:
 
-- [ ] `GET /api/v1/customers/{customer_id}`
-- [ ] `PATCH /api/v1/customers/{customer_id}`
-- [ ] `GET /api/v1/customers/{customer_id}/transactions`
-- [ ] `PATCH /api/v1/customer-groups/{group_id}`
+- [x] `GET /api/v1/customers/{customer_id}`
+- [x] `PATCH /api/v1/customers/{customer_id}`
+- [x] `GET /api/v1/customers/{customer_id}/transactions`
+- [x] `PATCH /api/v1/customer-groups/{group_id}`
 
 Files to edit/add:
 
@@ -554,36 +554,36 @@ reflects in customer form.
 
 Endpoints:
 
-- [ ] `POST /api/v1/cash-registers`
-- [ ] `GET /api/v1/cash-register-sessions/{register_session_id}`
-- [ ] `POST /api/v1/cash-register-sessions/{register_session_id}/review`
-- [ ] `GET /api/v1/expenses/{expense_id}`
-- [ ] `PATCH /api/v1/expenses/{expense_id}`
-- [ ] `POST /api/v1/expenses/{expense_id}/cancel`
-- [ ] `POST /api/v1/income`
-- [ ] `GET /api/v1/income/{income_id}`
-- [ ] `POST /api/v1/income/{income_id}/cancel`
+- [x] `POST /api/v1/cash-registers` — **UI wired; blocked by a backend defect** (see below)
+- [x] `GET /api/v1/cash-register-sessions/{register_session_id}`
+- [x] `POST /api/v1/cash-register-sessions/{register_session_id}/review`
+- [x] `GET /api/v1/expenses/{expense_id}`
+- [x] `PATCH /api/v1/expenses/{expense_id}`
+- [x] `POST /api/v1/expenses/{expense_id}/cancel`
+- [x] `POST /api/v1/income`
+- [x] `GET /api/v1/income/{income_id}`
+- [x] `POST /api/v1/income/{income_id}/cancel`
 
 Files to add/edit:
 
 - `frontend/src/app/(dashboard)/finance/cash-register/page.tsx`
 - `frontend/src/app/(dashboard)/finance/expenses/page.tsx`
 - `frontend/src/app/(dashboard)/finance/income/page.tsx`
-- New modal components under `frontend/src/components/finance/`:
-  `create-register-modal.tsx`, `session-detail-modal.tsx`,
-  `review-session-modal.tsx`, `expense-detail-modal.tsx`,
-  `edit-expense-modal.tsx`, `cancel-expense-modal.tsx`,
-  `create-income-modal.tsx`, `income-detail-modal.tsx`,
-  `cancel-income-modal.tsx`
+- New components under `frontend/src/components/finance/`:
+  `expense-modals.tsx`, `income-modals.tsx`,
+  `register-session-modals.tsx` (one file per entity rather than one per
+  dialog — the dialogs share the entity's types, fields and error banner)
+- `frontend/src/lib/api/finance.ts`
+- `frontend/src/components/layout/nav-data.ts`
 - `frontend/src/lib/i18n/en.json`, `bn.json`
 
 Steps:
 
-1. [ ] **Cash registers**:
+1. [x] **Cash registers**:
    - Add “New Register” action on cash-register page → modal with name,
      location, active toggle → `createCashRegister`; refresh register list.
    - Confirm backend field names from `finance.ts` types (`CashRegisterCreate`).
-2. [ ] **Register session detail & review**:
+2. [x] **Register session detail & review**:
    - Clicking a session/row opens detail modal calling
      `getRegisterSession(id)` and shows opening float, expected cash,
      counted, variance, totals, timestamps.
@@ -592,24 +592,102 @@ Steps:
      `reviewRegisterSession`.
    - Refresh sessions and detail after review; keep existing close/open
      flows working.
-3. [ ] **Expenses**:
+3. [x] **Expenses**:
    - Row menu/actions: View (`getExpense`), Edit (`updateExpense`), Cancel
      (`cancelExpense` with reason/confirm as schema requires).
    - Reuse AddExpenseModal fields for edit, prefilled from `getExpense`.
    - Hide/disable edit/cancel for already-cancelled expenses; reload list on
      success.
-4. [ ] **Income**:
+4. [x] **Income**:
    - Add “New Income” button to income page header (currently absent).
    - Create modal with fields from `IncomeCreate` (source, amount, date,
      payment method, description/reference per schema) → `createIncome`.
    - Row actions: View (`getIncome`) and Cancel (`cancelIncome` with reason).
    - Reload summary/list after create/cancel.
-5. [ ] Ensure money fields remain strings and display through `formatCurrency`;
+5. [x] Ensure money fields remain strings and display through `formatCurrency`;
       amount inputs use strings and server validation errors are shown.
-6. [ ] Add all i18n keys in both locales; verify permissions per route.
+6. [x] Add all i18n keys in both locales; verify permissions per route.
 
 **Acceptance:** create register, view/review session, expense view/edit/cancel,
 income create/view/cancel all work end-to-end; list and totals refresh.
+
+### Phase 6 completion evidence (recorded 31 December 2026)
+
+- Added `components/finance/expense-modals.tsx`
+  (`ExpenseDetailModal`, `EditExpenseModal`, `CancelExpenseModal`),
+  `income-modals.tsx` (`CreateIncomeModal`, `IncomeDetailModal`,
+  `CancelIncomeModal`) and `register-session-modals.tsx`
+  (`RegisterSessionDetailModal`, `ReviewRegisterSessionModal`,
+  `CreateRegisterModal`). All 9 endpoint wrappers now have a UI call site.
+- Each dialog mounts only for a chosen row, so an unopened dialog spends no
+  request and a different row gets a fresh mount. Fetch-then-edit dialogs
+  render a `key`-remounted inner form seeded from the server row rather than
+  syncing state in an effect.
+- Wired row menus on all three screens. Actions follow the server's rules:
+  edit/cancel are hidden for a cancelled expense, cancel is hidden for a
+  cancelled income entry, and review is offered only for a `closed` session
+  (the server refuses an `open` one and returns a `reviewed` one untouched).
+- Fixed the API client to match the backend: `reviewRegisterSession` now
+  takes a `RegisterSessionReview` body instead of sending `{}`, and
+  `ExpenseUpdate` gained `expense_date` and `payment_method_id` while
+  dropping `amount` and `tax_amount` — an expense is `posted` on creation
+  and the server refuses both, so offering them would guarantee a failed
+  save. The edit dialog shows both read-only and says why.
+- Added a session table to the cash-register page listing **every** session,
+  not only the open one, so a closed session's variance can be reviewed. The
+  open drawer is still fetched by `status=open` rather than scanned from the
+  first page, because the list is newest-first and capped at 100 rows.
+- Mirrored the backend permissions in the UI: cash-register screens require
+  `finance.cash_register`, expense screens `finance.manage_expenses`, and
+  income screens `finance.view_transactions`. Corrected the `/finance/income`
+  nav entry, which was gated by `finance.manage_expenses` even though all four
+  income routes use `finance.view_transactions` — a user with only
+  `view_transactions` could not reach a screen the server would allow.
+- Resolved `payment_method_id` to a tender name in both detail dialogs. The
+  backend never populates `payment_method_code` on an expense or income row,
+  so rendering from it would have shown "None" for every row.
+- Added 62 keys to both `en.json` and `bn.json`; `common.method` was also
+  added — it was referenced by four files but missing from both catalogues,
+  so the Method column header rendered the raw key.
+- Verification: `npm run lint` passes with no warnings, `npx tsc --noEmit`
+  passes, `npm run build` passes (65 routes); `en.json` and `bn.json` are in
+  parity at 1,571 keys each; no new key is unreferenced.
+
+### Backend defect: `POST /cash-registers` cannot succeed
+
+Recorded separately, per the Phase 0 rule that a backend fix is not made
+inside a frontend phase. **No backend file was modified.**
+
+`backend/app/api/routers/finance.py` builds
+`CashRegister(name=…, location_id=…, is_active=…, created_by=…)`, but
+`backend/app/models/cash_registers.py` has **no `created_by` attribute** —
+verified against the mapped model:
+
+```
+TypeError: 'created_by' is an invalid keyword argument for CashRegister
+```
+
+Two further defects sit behind it:
+
+- `code` is `NOT NULL` with **no default and no server default**, and carries
+  a unique index. Neither the route nor `CashRegisterCreate` supplies one, so
+  the INSERT would violate the constraint even without the `TypeError`. The
+  seeded register uses `code = 'REG-DEFAULT'`.
+- `location_id` is `NOT NULL` in both the model and migration `0005`, while
+  `CashRegisterCreate` declares `location_id: uuid.UUID | None = None`. The
+  schema therefore promises a nullability the table does not have.
+
+The endpoint has never been exercised: no UI called it and no test covers it,
+so all three defects survived into the schema. A fix needs a model change
+plus a migration (add `created_by`, generate a unique `code`, and make
+`location_id` nullable or required in the schema) — a backend decision, not a
+frontend one.
+
+The frontend is wired and honest about it: `CreateRegisterModal` collects the
+fields and attempts the create for real, and on failure shows a notice that a
+new register cannot be saved yet rather than presenting the server error as
+the operator's mistake. The other 8 Phase 6 endpoints are verified against
+the source and work end-to-end.
 
 ---
 
@@ -1019,15 +1097,15 @@ is implemented and verified.
 - [x] `PATCH /customer-groups/{group_id}`
 
 ### Phase 6 finance (9)
-- [ ] `POST /cash-registers`
-- [ ] `GET /cash-register-sessions/{register_session_id}`
-- [ ] `POST /cash-register-sessions/{register_session_id}/review`
-- [ ] `GET /expenses/{expense_id}`
-- [ ] `PATCH /expenses/{expense_id}`
-- [ ] `POST /expenses/{expense_id}/cancel`
-- [ ] `POST /income`
-- [ ] `GET /income/{income_id}`
-- [ ] `POST /income/{income_id}/cancel`
+- [x] `POST /cash-registers` — UI wired; **cannot succeed, backend defect recorded above**
+- [x] `GET /cash-register-sessions/{register_session_id}`
+- [x] `POST /cash-register-sessions/{register_session_id}/review`
+- [x] `GET /expenses/{expense_id}`
+- [x] `PATCH /expenses/{expense_id}`
+- [x] `POST /expenses/{expense_id}/cancel`
+- [x] `POST /income`
+- [x] `GET /income/{income_id}`
+- [x] `POST /income/{income_id}/cancel`
 
 ### Phase 7 prescriptions (7)
 - [ ] `PATCH /prescriptions/{prescription_id}`

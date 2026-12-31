@@ -25,9 +25,16 @@ import {
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { Pagination } from "@/components/inventory/pagination";
+import { RowMenu, type RowMenuAction } from "@/components/inventory/row-menu";
 import { MethodCell } from "@/components/finance/method-cell";
 import { AddExpenseModal } from "@/components/finance/add-expense-modal";
+import {
+  CancelExpenseModal,
+  EditExpenseModal,
+  ExpenseDetailModal,
+} from "@/components/finance/expense-modals";
 import { ResourceState } from "@/components/ui/resource-state";
+import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
@@ -53,21 +60,35 @@ const categoryTones: Record<ExpenseCategory, StatusTone> = {
 
 export default function ExpensesPage() {
   const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [page, setPage] = useState(1);
   const [addOpen, setAddOpen] = useState(false);
 
+  // One expense drives all three dialogs, so a row's actions share a
+  // single selection. `null` closes them.
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  // The server guards every expense route with this permission, so the
+  // screen mirrors it: without it the list would 403 on every load.
+  const canManage = can("finance.manage_expenses");
+
   const expenses = useResource(
     () =>
-      listExpenses({
-        page,
-        page_size: pageSize,
-        category: category === "all" ? undefined : (category as ExpenseCategory),
-        search: query.trim() || undefined,
-      }),
-    [page, category, query],
+      canManage
+        ? listExpenses({
+            page,
+            page_size: pageSize,
+            category:
+              category === "all" ? undefined : (category as ExpenseCategory),
+            search: query.trim() || undefined,
+          })
+        : Promise.resolve(null),
+    [page, category, query, canManage],
   );
 
   const rows = expenses.data?.data ?? [];
@@ -150,6 +171,41 @@ export default function ExpensesPage() {
         </span>
       ),
     },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (expense) => {
+        // A cancelled expense is a closed record: the server refuses both
+        // an edit and a second cancellation, so only the view is offered.
+        const cancelled = expense.status === "cancelled";
+
+        const actions: RowMenuAction[] = [
+          {
+            label: t("common.view"),
+            onSelect: () => setViewingId(expense.id),
+          },
+          ...(cancelled
+            ? []
+            : [
+                {
+                  label: t("common.edit"),
+                  onSelect: () => setEditingId(expense.id),
+                },
+                {
+                  label: t("finance.expenses.cancel"),
+                  onSelect: () => setCancellingId(expense.id),
+                  destructive: true,
+                },
+              ]),
+        ];
+
+        return (
+          <div className="flex justify-end">
+            <RowMenu label={expense.expense_number} actions={actions} />
+          </div>
+        );
+      },
+    },
   ];
 
   // The summary is the sum of the rows **on screen** — not the whole
@@ -160,6 +216,27 @@ export default function ExpensesPage() {
     0,
   );
   const categoryCount = new Set(rows.map((item) => item.category)).size;
+
+  // Without the permission the server would refuse every list request, so
+  // the screen says so instead of showing a list that cannot load.
+  if (!sessionLoading && !canManage) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("finance.expenses.title")}
+          description={t("finance.expenses.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("finance.expenses.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("finance.expenses.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -243,6 +320,32 @@ export default function ExpensesPage() {
         onClose={() => setAddOpen(false)}
         onSaved={expenses.reload}
       />
+
+      {/* A dialog mounts only for a chosen row: a dialog that has never
+          been opened spends no request, and a different row gets a fresh
+          mount. */}
+      {viewingId ? (
+        <ExpenseDetailModal
+          expenseId={viewingId}
+          onClose={() => setViewingId(null)}
+        />
+      ) : null}
+
+      {editingId ? (
+        <EditExpenseModal
+          expenseId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={expenses.reload}
+        />
+      ) : null}
+
+      {cancellingId ? (
+        <CancelExpenseModal
+          expenseId={cancellingId}
+          onClose={() => setCancellingId(null)}
+          onSaved={expenses.reload}
+        />
+      ) : null}
     </div>
   );
 }
