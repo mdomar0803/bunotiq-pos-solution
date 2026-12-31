@@ -26,7 +26,7 @@ this table is the checklist.
 | 4 | Catalogue management (14 endpoints) | Complete | All 14 endpoints wired (edit/CURD/conversions); lint, tsc and build green |
 | 5 | Customers (4 endpoints) | Complete | Edit/detail/transactions + group edit; lint, tsc and build green |
 | 6 | Finance (9 endpoints) | Complete, 1 blocked | 8 of 9 endpoints verified end-to-end; `POST /cash-registers` is wired but cannot succeed — backend defect recorded. Lint, tsc and build green |
-| 7 | Prescriptions (7 endpoints) | Not started | Edit, history, attachments verified |
+| 7 | Prescriptions (7 endpoints) | Complete | Edit, dispensing history + detail, attachments list/upload/view/delete wired; lint, tsc and build green |
 | 8 | Purchasing (10 endpoints) | Not started | Supplier/PO/GRN/purchase/return verified |
 | 9 | Quotations, roles, staff (6 endpoints) | Not started | Edit/detail/roles/reset verified |
 | 10 | Stock & stock documents (4 endpoints) | Not started | Movements + three document details |
@@ -695,13 +695,13 @@ the source and work end-to-end.
 
 Endpoints:
 
-- [ ] `PATCH /api/v1/prescriptions/{prescription_id}`
-- [ ] `GET /api/v1/prescriptions/{prescription_id}/dispensings`
-- [ ] `GET /api/v1/dispensings/{dispensing_id}`
-- [ ] `GET /api/v1/prescriptions/{prescription_id}/attachments`
-- [ ] `POST /api/v1/prescriptions/{prescription_id}/attachments`
-- [ ] `GET /api/v1/attachments/{attachment_id}/content`
-- [ ] `DELETE /api/v1/attachments/{attachment_id}`
+- [x] `PATCH /api/v1/prescriptions/{prescription_id}`
+- [x] `GET /api/v1/prescriptions/{prescription_id}/dispensings`
+- [x] `GET /api/v1/dispensings/{dispensing_id}`
+- [x] `GET /api/v1/prescriptions/{prescription_id}/attachments`
+- [x] `POST /api/v1/prescriptions/{prescription_id}/attachments`
+- [x] `GET /api/v1/attachments/{attachment_id}/content`
+- [x] `DELETE /api/v1/attachments/{attachment_id}`
 
 Files to add/edit:
 
@@ -713,21 +713,21 @@ Files to add/edit:
 
 Steps:
 
-1. [ ] **Edit prescription**:
+1. [x] **Edit prescription**:
    - Add “Edit” action on details page and/or list row menu.
    - Prefill form from existing prescription detail; submit only editable
      fields via `updatePrescription(id, patch)`.
    - Respect backend status restrictions (e.g. dispensed/cancelled rows may
      reject edits) and render server error codes clearly.
    - Refresh detail/list after success.
-2. [ ] **Dispensing history**:
+2. [x] **Dispensing history**:
    - On details page add a “Dispensing history” section using
      `listDispensings(prescriptionId)`.
    - Each row shows dispensing number/date/status/items summary (per
      `DispensingSummary` type).
    - Clicking a row opens detail modal using `getDispensing(dispensingId)`.
    - Reload history after a new dispense (existing dispense modal callback).
-3. [ ] **Attachments**:
+3. [x] **Attachments**:
    - Add attachments section on details page using `listAttachments`.
    - Upload button opens file picker/upload control; build `FormData` and call
      `uploadAttachment(prescriptionId, formData)`; show upload progress/busy,
@@ -737,12 +737,78 @@ Steps:
      persistent caching). If direct URL is used, handle auth/expiry and errors.
    - Delete with confirmation via `deleteAttachment(id)`; refresh list.
    - Add empty state and loading/error states.
-4. [ ] Add i18n keys for sections, buttons, confirmation, upload errors,
+4. [x] Add i18n keys for sections, buttons, confirmation, upload errors,
       attachment MIME/size errors, dispensing detail labels.
 
 **Acceptance:** edit prescription persists; history lists and opens detail;
 attachments list/upload/view/delete work with proper states; no PHI persisted
 client-side.
+
+### Phase 7 completion evidence (recorded 1 January 2027)
+
+- Added `components/prescriptions/edit-prescription-modal.tsx`: an Edit action
+  on the details page opens it, prefilled from the already-fetched
+  `PrescriptionDetail`, and submits **only the fields the operator changed**
+  through `updatePrescription(id, patch)`. The server applies a field only
+  when it is sent, so an untouched field is omitted rather than sent as null.
+- The line editor respects `_replace_items`: it sends `items` **only** when
+  the operator touched the lines, and then sends the complete list. A line
+  left out is *cancelled* server-side, never deleted, so a header-only save
+  never cancels anything by accident, and a cancelled line is deliberately
+  not re-sent because re-sending one reactivates it. A save that would empty
+  the list is stopped with a reason instead of silently cancelling every
+  line.
+- Priority offers exactly the two values `_check_priority` accepts
+  (`normal`, `urgent`). An existing row carrying a value outside that set is
+  still shown as its own option so the field is never blank, but the server
+  remains the authority. The quantity input's floor is the line's
+  `dispensed_quantity`, and the server's `422
+  prescription.quantity_exceeded` is rendered rather than pre-empted.
+- The clinical fields (`clinical_notes`, `diagnosed_condition`) are offered
+  only when the detail response actually **carries** the key — the same
+  presence test the details page uses (DEC-9). The server writes them only
+  for a reader who may read them, so showing empty boxes to a cashier would
+  have implied the notes exist.
+- Added `dispensings-section.tsx` (`listDispensings`) and
+  `dispensing-detail-modal.tsx` (`getDispensing`). The modal **fetches**
+  rather than reading the row it was opened from, and mounts only for a
+  chosen row. The page bumps a `reloadKey` after a dispense, because the
+  history is a separate fetch from the prescription and reloading the
+  prescription alone would leave a new dispensing off the list. A dispensing
+  has no number of its own — the sale it settled has one — so the row falls
+  back to a dash rather than inventing a document number.
+- Added `attachments-section.tsx` (`listAttachments`, `uploadAttachment`,
+  `deleteAttachment`) and `attachment-preview-modal.tsx`
+  (`attachmentContentUrl`). Upload and delete are gated on
+  `prescriptions.attach`, which is what the routes require. The picker is
+  constrained to the four types the server accepts and the server's own
+  refusal is shown when it refuses anyway.
+- **PHI handling:** the preview never fetches the bytes into a blob, never
+  writes to browser storage and never caches — it points the browser at the
+  URL and the server answers `Cache-Control: no-store, private`. Deleting
+  closes the preview before the request goes out. No
+  `localStorage`/`sessionStorage`/`Blob`/`createObjectURL` exists anywhere in
+  the prescription surface.
+- **A PDF is not framed.** The API answers *every* response — attachment
+  bytes included — with `X-Frame-Options: DENY` and a
+  `frame-ancestors 'none'` policy, because nothing it serves may be embedded.
+  An `<iframe>` at the content URL would therefore be refused and render
+  blank, so a PDF is offered as a link that opens in its own tab, where the
+  server's `Content-Disposition: inline` decides how it is shown. Images are
+  drawn inline, which `img-src 'self'` permits and the framing rules do not
+  affect.
+- Mirrored the backend permissions in the UI: Edit is hidden without
+  `prescriptions.create` **and** hidden unless the status is one
+  `update_prescription` still accepts (`received`, `partially_dispensed`) —
+  the server refuses the others with `409
+  prescription.already_dispensed`. The frontend matrix remains a UI aid only.
+- Added 30 keys to both `en.json` and `bn.json`, including
+  `common.unitPrice` and `common.lineTotal`, which the dispensing detail
+  references.
+- Verification: all 7 endpoint wrappers have UI call sites; `npm run lint`
+  passes with no warnings, `npx tsc --noEmit` passes, `npm run build` passes
+  (65 routes); `en.json` and `bn.json` are in parity at 1,601 keys each; no
+  new key is unreferenced.
 
 ---
 
@@ -1046,7 +1112,7 @@ filters; settings shows health/readiness including 503 degraded states.
   - [ ] Customer edit/detail/transactions + group edit
   - [ ] Cash register create/session detail/review; expense edit/cancel;
         income create/cancel
-  - [ ] Prescription edit, dispensing history, attachment upload/view/delete
+  - [x] Prescription edit, dispensing history, attachment upload/view/delete
   - [ ] Supplier edit, PO detail/edit, GRN detail, purchase create/edit/post,
         purchase return detail
   - [ ] Quotation edit, role edit, staff detail/edit/roles/reset password
@@ -1108,13 +1174,13 @@ is implemented and verified.
 - [x] `POST /income/{income_id}/cancel`
 
 ### Phase 7 prescriptions (7)
-- [ ] `PATCH /prescriptions/{prescription_id}`
-- [ ] `GET /prescriptions/{prescription_id}/dispensings`
-- [ ] `GET /dispensings/{dispensing_id}`
-- [ ] `GET /prescriptions/{prescription_id}/attachments`
-- [ ] `POST /prescriptions/{prescription_id}/attachments`
-- [ ] `GET /attachments/{attachment_id}/content`
-- [ ] `DELETE /attachments/{attachment_id}`
+- [x] `PATCH /prescriptions/{prescription_id}`
+- [x] `GET /prescriptions/{prescription_id}/dispensings`
+- [x] `GET /dispensings/{dispensing_id}`
+- [x] `GET /prescriptions/{prescription_id}/attachments`
+- [x] `POST /prescriptions/{prescription_id}/attachments`
+- [x] `GET /attachments/{attachment_id}/content`
+- [x] `DELETE /attachments/{attachment_id}`
 
 ### Phase 8 purchasing (10)
 - [ ] `GET /suppliers/{supplier_id}`

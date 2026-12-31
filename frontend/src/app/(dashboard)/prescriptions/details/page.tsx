@@ -28,6 +28,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Pencil,
   Pill,
   Stethoscope,
   UserRound,
@@ -41,9 +42,13 @@ import {
   InfoField,
   SummaryRow,
 } from "@/components/prescriptions/detail-card";
+import { AttachmentsSection } from "@/components/prescriptions/attachments-section";
 import { DispensePrescriptionModal } from "@/components/prescriptions/dispense-prescription-modal";
+import { DispensingsSection } from "@/components/prescriptions/dispensings-section";
+import { EditPrescriptionModal } from "@/components/prescriptions/edit-prescription-modal";
 import { PrintPreviewModal } from "@/components/prescriptions/print-preview-modal";
 import { ResourceState } from "@/components/ui/resource-state";
+import { usePermission } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useDetail } from "@/hooks/use-resource";
 import {
@@ -53,6 +58,17 @@ import {
   type PrescriptionPrintPayload,
 } from "@/lib/api/prescriptions";
 import { formatDate, formatQuantity } from "@/lib/format";
+
+/**
+ * The statuses a prescription may still be edited in.
+ *
+ * `update_prescription` refuses anything else with
+ * `409 prescription.already_dispensed` — a dispensed, cancelled or
+ * expired prescription is a record of what happened, not a draft. The
+ * button is hidden rather than offered and refused, but the server's
+ * rule is the one that counts.
+ */
+const EDITABLE_STATUSES = ["received", "partially_dispensed"];
 
 /** The tone a prescription status wears. */
 function toneForStatus(status: string): StatusTone {
@@ -107,11 +123,31 @@ function PrescriptionDetails() {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
 
+  /**
+   * The rights this screen acts on, mirrored from the routes.
+   *
+   * `PATCH /prescriptions/{id}` is guarded by `prescriptions.create` —
+   * the same permission that creates one — and the attachment writes by
+   * `prescriptions.attach`. Reading them here hides a button the server
+   * would refuse; the server still decides.
+   */
+  const canEdit = usePermission("prescriptions.create");
+  const canAttach = usePermission("prescriptions.attach");
+
   const [dispenseOpen, setDispenseOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [printPayload, setPrintPayload] = useState<PrescriptionPrintPayload | null>(
     null,
   );
   const [printError, setPrintError] = useState<string | null>(null);
+
+  /**
+   * Bumped after a dispense, so the dispensing history reloads.
+   *
+   * The history is a separate fetch from the prescription, so reloading
+   * the prescription alone would leave a new dispensing off the list.
+   */
+  const [dispenseTick, setDispenseTick] = useState(0);
 
   const prescription = useDetail<PrescriptionDetail>(
     () =>
@@ -180,6 +216,14 @@ function PrescriptionDetails() {
                 {t("common.back")}
               </ActionButton>
             </Link>
+            {/* The server refuses an edit outside the dispensable
+                statuses, so the action is not offered there. */}
+            {canEdit && data && EDITABLE_STATUSES.includes(data.status) ? (
+              <ActionButton variant="secondary" onClick={() => setEditOpen(true)}>
+                <Pencil className="size-4" strokeWidth={1.9} />
+                {t("prescriptions.edit")}
+              </ActionButton>
+            ) : null}
             <ActionButton variant="secondary" onClick={() => void print()}>
               {t("prescriptions.print")}
             </ActionButton>
@@ -380,12 +424,34 @@ function PrescriptionDetails() {
               </ul>
             </DetailCard>
 
+            <DispensingsSection
+              prescriptionId={data.id}
+              reloadKey={dispenseTick}
+            />
+
+            <AttachmentsSection
+              prescriptionId={data.id}
+              canAttach={canAttach}
+            />
+
             <DispensePrescriptionModal
               open={dispenseOpen}
               onClose={() => setDispenseOpen(false)}
               prescription={data}
-              onDispensed={prescription.reload}
+              onDispensed={() => {
+                prescription.reload();
+                setDispenseTick((tick) => tick + 1);
+              }}
             />
+
+            {editOpen ? (
+              <EditPrescriptionModal
+                open={editOpen}
+                onClose={() => setEditOpen(false)}
+                prescription={data}
+                onSaved={prescription.reload}
+              />
+            ) : null}
 
             <PrintPreviewModal
               open={printPayload !== null}
