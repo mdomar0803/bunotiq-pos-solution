@@ -220,6 +220,71 @@ export type PaymentMethod = {
   is_active: boolean;
 };
 
+// --- adjustments to a posted sale ---------------------------------------------
+
+/** The reason a sale is voided. */
+export type SaleVoidRequest = {
+  reason: string;
+};
+
+/** One line of a return. */
+export type SaleReturnItemInput = {
+  /** The sale line being returned. */
+  sale_item_id: string;
+  /** A whole number of units. */
+  quantity: string;
+  /** The portion that goes back on the shelf. */
+  restock_quantity?: string;
+  /** `return_to_stock`, `quarantine` or `dispose`. */
+  disposition?: string;
+  reason_note?: string | null;
+};
+
+/** The body of a return against a posted sale. */
+export type SaleReturnCreateRequest = {
+  reason_code: string;
+  reason_note?: string | null;
+  restock_approved?: boolean;
+  items: SaleReturnItemInput[];
+  refund_amount?: string;
+  refund_method_id?: string | null;
+  cash_refund_approved?: boolean;
+};
+
+/** One line of a return. */
+export type SaleReturnItemSummary = {
+  id: string;
+  sale_item_id: string;
+  medicine_id: string;
+  batch_id: string;
+  quantity: Quantity;
+  unit_price: Money;
+  discount_amount: Money;
+  tax_amount: Money;
+  line_total: Money;
+  restock_quantity: Quantity;
+  disposition: string;
+};
+
+/** A return, as the counterfoil renders it. */
+export type SaleReturnSummary = {
+  id: string;
+  return_number: string;
+  sale_id: string;
+  status: string;
+  return_date: string;
+  reason_code: string;
+  reason_note: string | null;
+  subtotal: Money;
+  tax_total: Money;
+  discount_total: Money;
+  total_amount: Money;
+  refund_amount: Money;
+  refund_method_id: string | null;
+  restock_approved: boolean;
+  items: SaleReturnItemSummary[];
+};
+
 // --- the receipt --------------------------------------------------------------
 
 /** Who the receipt is from. */
@@ -371,6 +436,40 @@ export function createSalePayment(
   return post<DataResponse<Sale>>(`/sales/${saleId}/payments`, body, {
     "Idempotency-Key": idempotencyKey ?? newIdempotencyKey(),
   });
+}
+
+/**
+ * Void a posted sale.
+ *
+ * The stock comes back as reversing movements; the sale's money is
+ * never edited. A sale with returns against it cannot be voided
+ * (`sale.not_voidable`). The response is the whole sale, wrapped.
+ */
+export function voidSale(
+  saleId: string,
+  body: SaleVoidRequest,
+): Promise<DataResponse<Sale>> {
+  return post<DataResponse<Sale>>(`/sales/${saleId}/void`, body);
+}
+
+/**
+ * Process a return against a posted sale.
+ *
+ * The refund is computed from the original sale lines' snapshots, never
+ * from today's price. **The `Idempotency-Key` is required**: a repeat of
+ * the same key returns the original return instead of creating a second
+ * one, so the caller passes the key it minted per attempt.
+ */
+export function createSaleReturn(
+  saleId: string,
+  body: SaleReturnCreateRequest,
+  idempotencyKey?: string,
+): Promise<DataResponse<SaleReturnSummary>> {
+  return post<DataResponse<SaleReturnSummary>>(
+    `/sales/${saleId}/returns`,
+    body,
+    { "Idempotency-Key": idempotencyKey ?? newIdempotencyKey() },
+  );
 }
 
 /**

@@ -140,6 +140,14 @@ export async function fetchBankAccounts(options?: {
   return get<BankAccount[]>("/settings/bank-accounts", options);
 }
 
+/** Read one of the shop's bank accounts. */
+export async function fetchBankAccount(id: string): Promise<BankAccount> {
+  const envelope = await get<Envelope<BankAccount>>(
+    `/settings/bank-accounts/${id}`,
+  );
+  return envelope.data;
+}
+
 /** Add one of the shop's bank accounts. */
 export async function createBankAccount(
   body: BankAccountCreate,

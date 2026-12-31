@@ -40,6 +40,8 @@ export class ApiError extends Error {
   readonly code: string;
   readonly params: Record<string, unknown>;
   readonly details: unknown[];
+  /** The parsed response body, when the server sent one. */
+  readonly body: unknown;
 
   constructor(
     status: number,
@@ -47,6 +49,7 @@ export class ApiError extends Error {
     message: string,
     params: Record<string, unknown> = {},
     details: unknown[] = [],
+    body: unknown = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -54,6 +57,7 @@ export class ApiError extends Error {
     this.code = code;
     this.params = params;
     this.details = details;
+    this.body = body;
   }
 }
 
@@ -190,6 +194,7 @@ async function fetchResponse(
       (error?.message as string) ?? "The request failed.",
       (error?.params as Record<string, unknown>) ?? {},
       (error?.details as unknown[]) ?? [],
+      body,
     );
   }
 

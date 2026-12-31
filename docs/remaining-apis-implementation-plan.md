@@ -1,0 +1,957 @@
+# Remaining APIs — Step-by-Step Implementation Plan
+
+This plan turns every endpoint listed in `docs/remaining-apis.md` into a
+concrete frontend task. Work top to bottom: each phase is independently
+testable, and later phases depend on the client wrappers added in Phase 1.
+
+**Scope:** 69 remaining endpoints (9 with no client wrapper, 60 with an unused
+wrapper) plus 3 partial gaps (report CSV export, prescription attachment
+viewing, duplicate password endpoint).
+
+**Suggested order:** Phase 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11
+→ 12 → 13.
+
+## Phase tracking
+
+Mark a phase complete only after its acceptance criteria and the end-of-phase
+verification commands pass. There is no PR/issue tracker for this work yet, so
+this table is the checklist.
+
+| Phase | Scope | Status | Acceptance evidence |
+|---|---|---|---|
+| 0 | Preparation & decisions | Complete | Baseline lint/type-check green; decisions recorded |
+| 1 | 9 missing API client wrappers | Complete | 9 wrappers added; lint, tsc and build green; 0 backend routes without a wrapper |
+| 2 | Audit trail UI (3 endpoints) | Not started | List, detail, verify, rebuild verified |
+| 3 | Auth 2FA & own password (4 endpoints) | Not started | Enrol → verify → disable + profile password |
+| 4 | Catalogue management (14 endpoints) | Not started | All 14 endpoints reachable from UI |
+| 5 | Customers (4 endpoints) | Not started | Edit/detail/transactions + group edit |
+| 6 | Finance (9 endpoints) | Not started | Register/expense/income flows verified |
+| 7 | Prescriptions (7 endpoints) | Not started | Edit, history, attachments verified |
+| 8 | Purchasing (10 endpoints) | Not started | Supplier/PO/GRN/purchase/return verified |
+| 9 | Quotations, roles, staff (6 endpoints) | Not started | Edit/detail/roles/reset verified |
+| 10 | Stock & stock documents (4 endpoints) | Not started | Movements + three document details |
+| 11 | Sales adjustments (3 endpoints) | Not started | Detail, void, return verified |
+| 12 | Settings, tax, reports CSV, health | Not started | Bank/tax/CSV/health verified |
+| 13 | Final verification & documentation | Not started | Coverage, parity, builds, smoke tests |
+
+---
+
+## How to execute every phase
+
+Before starting any phase:
+
+- [ ] Read the relevant backend router/schema for the exact request and
+      response fields. Do not guess field names.
+- [ ] Check the backend route's permission dependency and mirror it in the UI
+      (nav visibility + disabled/denied states). The backend remains the
+      authority.
+- [ ] Reuse existing primitives: `DataTable`, `Toolbar`, `Modal`,
+      `ConfirmDialog`, `StatusBadge`, `ResourceState`, `useResource`,
+      `useAction`, `useDetail`, `useFormReset`.
+- [ ] Keep money as server strings; never convert money to JS float for
+      arithmetic. Only `lib/format.ts` formats values.
+- [ ] Add `Idempotency-Key` (`newIdempotencyKey`) to every state-changing
+      endpoint that accepts one.
+- [ ] Add every user-facing string to **both** `frontend/src/lib/i18n/en.json`
+      and `bn.json` with identical keys. No hardcoded labels, empty messages,
+      or error prose in components.
+- [ ] Every screen/action must handle loading, empty, failed (with retry),
+      success, and permission-denied states.
+- [ ] Refresh the affected resource after a mutation; do not optimistically
+      claim success before the server responds.
+- [ ] Use the server's error code/message rendering conventions already in
+      `ApiError`.
+
+Verification commands at the end of every phase:
+
+```bash
+cd frontend
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+Also compare `en.json` and `bn.json` key sets before closing a phase.
+
+---
+
+## Phase 0 — Preparation & decisions (no endpoint work yet)
+
+Goal: agree on where new actions/screens live so later work does not churn.
+
+- [x] Read `docs/product-specifications.md` (§3, §5–§7, §9, §10, §16),
+      `.agents/skills/security-review/`, and `.agents/skills/i18n-bangla/`.
+- [x] Confirm the placement of new screens in navigation:
+  - Audit trail: new `/audit-logs` page under **Staff & Access** (or Settings),
+    permission-gated by `audit_logs.view`.
+  - Dosage forms / Manufacturers: either two new Inventory pages or
+    management modals from the medicine form; prefer new pages mirroring
+    Categories/Brands.
+- [x] Decide the duplicate password path:
+  - `/settings/security` keeps using `POST /auth/password/change`.
+  - `/profile` (or a new profile password panel) uses
+    `POST /staff/me/password`.
+  - Document the decision in the plan/PR so no future screen calls both.
+- [x] Confirm no backend changes are required unless a flow reveals a missing
+      field. If a backend fix is needed, stop and record it separately.
+- [x] Create a tracking checklist per phase in the PR/issue and mark phases
+      done only after acceptance criteria pass.
+
+**Acceptance:** placement/permission decisions recorded; baseline
+`npm run lint` and `npx tsc --noEmit` pass before changes.
+
+### Phase 0 decisions (recorded 31 December 2026)
+
+**Baseline:** `npm run lint` passes, `npx tsc --noEmit` passes, and
+`en.json` / `bn.json` each contain 1351 identical keys. No code has been
+changed in Phase 0; this is a documentation/decision pass only.
+
+**Navigation placement**
+
+- **Audit trail** is a new `/audit-logs` page under **Staff & Access** in
+  `frontend/src/components/layout/nav-data.ts`, labelled **Audit Trail** and
+  gated by `audit_logs.view`. The topbar derives labels from `nav-data.ts`;
+  no extra `crumbLabels` entry is needed for the top-level path.
+  - Audit list and row detail: `audit_logs.view`.
+  - Verify chain: `audit_logs.verify` (the backend route uses that permission;
+    `audit_logs.view` alone does not grant verify).
+  - Rebuild chain: **both** `audit_logs.verify` and `audit_logs.view` — the
+    backend route requires both dependencies and the confirmation reason must
+    be at least 8 characters (`AuditVerifyRequest.reason` `min_length=8`). The
+    action is audited as `audit.chain_rebuilt`.
+- **Dosage forms and Manufacturers** are two new Inventory pages mirroring
+  Categories/Brands:
+  - `/inventory/medicine-forms` — label **Dosage Forms** (backend entity
+    `/medicine-forms`; i18n namespace `inventory.medicineForms.*`).
+  - `/inventory/manufacturers` — label **Manufacturers** (backend entity
+    `/manufacturers`; i18n namespace `inventory.manufacturers.*`).
+  - Both are children of **Inventory** in `nav-data.ts`, gated by
+    `inventory.manage_categories` — the permission the backend uses for both
+    `medicine-forms` and `manufacturers` routes.
+  - The medicine add/edit dropdowns continue reading the full lists from the
+    API and refresh after mutations on these pages.
+
+**Duplicate password path**
+
+- `/settings/security` keeps calling `POST /api/v1/auth/password/change`
+  through `auth.ts:changePassword`.
+- `/profile` switches its change-password panel to
+  `POST /api/v1/staff/me/password` via the new `staff.ts:changeOwnPassword`
+  wrapper (added in Phase 1, wired in Phase 3). Both bodies are
+  `{ current_password, new_password }`; validation/error rendering stays
+  identical.
+- **No screen calls both endpoints for the same action.** No other screen may
+  call either password-change endpoint.
+
+**Backend changes**
+
+- **None required for Phase 0.** All routes and schemas referenced by the plan
+  exist, including `StaffProfile.two_factor_enabled` for the 2FA state,
+  `AuditVerifyRequest.reason` (`min_length=8`), and the `503` readiness body
+  (`{ "status": "unavailable", "dependencies": { ... } }`) that Phase 1's
+  client wrapper must surface as a degraded state rather than a generic
+  failure.
+- No backend files are modified. If a later phase discovers a genuinely
+  missing field or route, stop and record it separately as a backend fix.
+
+---
+
+## Phase 1 — Add the 9 missing API client wrappers
+
+Goal: every remaining endpoint has a typed frontend wrapper before UI work.
+These wrappers match the backend schemas and do not add UI yet.
+
+| # | Endpoint | Add to `frontend/src/lib/api/` | Notes |
+|---|---|---|---|
+| 1 | `GET /audit-logs/verify` | `audit.ts:verifyAuditChain` | Type `AuditVerifyResponse` from `schemas/audit.py`; query `limit?` |
+| 2 | `POST /audit-logs/verify/rebuild` | `audit.ts:rebuildAuditChain` | Body `{ reason: string }`; invalidate/refresh audit queries after success |
+| 3 | `GET /audit-logs/{audit_log_id}` | `audit.ts:getAuditLog` | Returns one `AuditLog` row |
+| 4 | `GET /health` | `system.ts:fetchHealth` | Public probe; no auth required |
+| 5 | `GET /readiness` | `system.ts:fetchReadiness` | Public probe; handle `503` body as degraded/unavailable instead of generic failure |
+| 6 | `POST /sales/{sale_id}/void` | `sales.ts:voidSale` | Body `{ reason: string }`; wraps `SaleVoidRequest`; returns `DataResponse<Sale>` |
+| 7 | `POST /sales/{sale_id}/returns` | `sales.ts:createSaleReturn` | Body `SaleReturnCreateRequest`; `Idempotency-Key`; returns `SaleReturnSummary` |
+| 8 | `GET /settings/bank-accounts/{account_id}` | `settings.ts:fetchBankAccount` | Wraps `DataResponse<BankAccount>` |
+| 9 | `POST /staff/me/password` | `staff.ts:changeOwnPassword` | Body `{ current_password, new_password }`; same shape as auth change |
+
+Steps:
+
+- [x] Read `backend/app/schemas/audit.py`, `sales.py`, `settings.py`,
+      `staff.py`, and router response shapes; copy all field names exactly.
+- [x] Add request/response types next to existing types in the same module.
+- [x] For `createSaleReturn`, inspect `SaleReturnCreateRequest` and
+      `SaleReturnItemInput` to model returned/exchanged lines, quantities,
+      restock flags, reason, and idempotency header.
+- [x] Add client wrappers using `get`, `post`, `put`, `patch`, `del` from
+      `client.ts`; follow existing `DataResponse<T>` envelope conventions.
+- [x] Verify every wrapper is exported and TypeScript-clean.
+
+**Acceptance:** grep check shows 0 backend routes without a client wrapper;
+new wrappers compile; no UI changes required for this phase.
+
+### Phase 1 completion evidence (recorded 31 December 2026)
+
+- Added `audit.ts:getAuditLog`, `verifyAuditChain`, `rebuildAuditChain` with
+  `AuditBreak`, `AuditVerifyResponse` and `AuditVerifyRequest` types.
+- Added `system.ts:fetchHealth` and `fetchReadiness`; a `503` readiness body
+  (`{ status: "unavailable", dependencies: { ... } }`) is returned as a
+  degraded `ReadinessResponse` rather than thrown as a generic failure.
+- Added `sales.ts:voidSale` with `SaleVoidRequest`, and
+  `sales.ts:createSaleReturn` with `SaleReturnCreateRequest`,
+  `SaleReturnItemInput`, `SaleReturnSummary` and `SaleReturnItemSummary`,
+  sending `Idempotency-Key`.
+- Added `settings.ts:fetchBankAccount` (unwraps `DataResponse<BankAccount>`).
+- Added `staff.ts:changeOwnPassword` (same body shape as auth change).
+- `client.ts:ApiError` now carries the parsed error `body` so non-standard
+  status responses such as readiness `503` are inspectable; existing
+  constructor call sites remain compatible.
+- Verification: `npm run lint` passes, `npx tsc --noEmit` passes,
+  `npm run build` passes; `en.json` and `bn.json` remain in parity at 1,351
+  keys each; all 9 endpoint paths are present in `frontend/src/lib/api/`.
+  No UI files were changed.
+
+---
+
+## Phase 2 — Audit trail UI (endpoints 1–3)
+
+Endpoints:
+
+- [ ] `GET /api/v1/audit-logs` (already wired, keep)
+- [ ] `GET /api/v1/audit-logs/verify`
+- [ ] `POST /api/v1/audit-logs/verify/rebuild`
+- [ ] `GET /api/v1/audit-logs/{audit_log_id}`
+
+Files to add/edit:
+
+- `frontend/src/app/(dashboard)/audit-logs/page.tsx` (new)
+- `frontend/src/components/audit/audit-log-detail-modal.tsx` (new or inline)
+- `frontend/src/components/layout/nav-data.ts` (add nav item)
+- `frontend/src/components/layout/topbar.tsx` (add page label map entry if needed)
+- `frontend/src/lib/i18n/en.json`, `bn.json` (add `audit.*` or reuse existing
+  keys where already defined)
+
+Steps:
+
+1. [ ] Build the audit list page:
+   - Filters: `action`, `entity_type`, `entity_id`, `actor_id`, `since`,
+     `limit` (server already supports these on list).
+   - Table: timestamp, actor/role, action, entity, reason, correlation id.
+   - Loading/empty/error/retry states via `useResource` and `ResourceState`.
+2. [ ] Row click / “View” action opens a detail modal that calls
+      `getAuditLog(id)` and renders before/after JSON safely (no HTML
+      injection, escaped text).
+3. [ ] Add an integrity panel/action:
+   - “Verify chain” calls `verifyAuditChain()`; show status, checked count,
+     and first break details if invalid.
+   - Loading state while verifying; errors with retry.
+4. [ ] Add “Rebuild chain” action (requires `audit_logs.verify` and
+      `audit_logs.view`):
+   - Open confirmation modal with required `reason`.
+   - Disable submit until reason has at least 8 characters (backend
+     `AuditVerifyRequest.reason` has `min_length=8`, `max_length=500`).
+   - Call `rebuildAuditChain({ reason })`; refresh verification result and
+     audit list; show server result.
+   - Make clear in the modal that this rewrites hashes and is audited
+     (`audit.chain_rebuilt`).
+5. [ ] Add nav item with the matching permission; do not show it to users
+      without `audit_logs.view`.
+6. [ ] Add i18n keys to both locales for page title, columns, filters, buttons,
+      verify result states, rebuild reason/confirmation/errors.
+
+**Acceptance:** all 4 audit endpoints reachable from UI; verify and rebuild
+work against the live API; permission and failure states render correctly.
+
+---
+
+## Phase 3 — Auth 2FA & own password (endpoints 4–6 + staff duplicate)
+
+Endpoints:
+
+- [ ] `POST /api/v1/auth/2fa/enrol`
+- [ ] `POST /api/v1/auth/2fa/verify`
+- [ ] `POST /api/v1/auth/2fa/disable`
+- [ ] `POST /api/v1/staff/me/password`
+
+Files to edit:
+
+- `frontend/src/app/(dashboard)/settings/security/page.tsx`
+- `frontend/src/components/settings/` (add `two-factor-section.tsx` or
+  similar modal/wizard)
+- `frontend/src/app/(dashboard)/profile/page.tsx`
+- `frontend/src/lib/api/staff.ts`, `auth.ts` (wrapper already exists for auth)
+- `frontend/src/components/layout/topbar.tsx` if page label changes
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] Replace the two informational “Two-factor authentication” cards on the
+      Security page with a real section:
+   - Fetch current 2FA state from `getOwnProfile()` (or session/profile data
+     if already available) and show enabled/disabled.
+   - “Set up 2FA” calls `enrolTwoFactor()`.
+2. [ ] Enrolment modal/wizard:
+   - Show `qr_payload` (QR image) and `provisioning_uri` (copyable) plus
+     one-time `recovery_codes` list with copy/download action.
+   - Warn that recovery codes are shown only once.
+   - Code input (6 digits) → `verifyTwoFactor({ code })`.
+   - On success: close wizard, refresh profile, show 2FA enabled.
+   - Handle invalid/expired codes and cancel without enabling.
+3. [ ] Disable 2FA:
+   - Button opens modal requiring current password → `disableTwoFactor({ current_password })`.
+   - On success refresh state; show invalid-credentials error mapped to
+     user-friendly message.
+4. [ ] Wire `POST /staff/me/password`:
+   - Use `changeOwnPassword` in the profile page's “Change password” form
+     (or add that form if the profile page lacks one).
+   - Keep `POST /auth/password/change` in `/settings/security`.
+   - Both forms call the same validation/error rendering conventions.
+5. [ ] Update misleading i18n copy in both locales (current keys claim 2FA
+      can only be enrolled from the sign-in screen).
+6. [ ] Confirm the login flow still handles 2FA prompts unchanged (no
+      regression to `login-form.tsx`).
+
+**Acceptance:** enrol → verify → enabled → disable works end-to-end; recovery
+codes displayed once; `/profile` calls staff/me/password while
+`/settings/security` calls auth/password/change.
+
+---
+
+## Phase 4 — Catalogue management completion (14 endpoints)
+
+Endpoints to wire:
+
+| Area | Endpoints |
+|---|---|
+| Categories | `PATCH /categories/{category_id}` |
+| Brands | `PATCH /brands/{brand_id}` |
+| Units | `PATCH /units/{unit_id}` |
+| Medicine forms | `POST /medicine-forms`, `PATCH /medicine-forms/{form_id}`, `DELETE /medicine-forms/{form_id}` |
+| Manufacturers | `POST /manufacturers`, `PATCH /manufacturers/{manufacturer_id}`, `DELETE /manufacturers/{manufacturer_id}` |
+| Medicines | `GET /medicines/{medicine_id}`, `PATCH /medicines/{medicine_id}` |
+| Unit conversions | `GET /medicines/{medicine_id}/unit-conversions`, `POST /medicines/{medicine_id}/unit-conversions`, `DELETE /unit-conversions/{conversion_id}` |
+
+Files to add/edit:
+
+- `frontend/src/app/(dashboard)/inventory/categories/page.tsx`
+- `frontend/src/app/(dashboard)/inventory/brands/page.tsx`
+- `frontend/src/app/(dashboard)/inventory/units/page.tsx`
+- `frontend/src/components/inventory/add-*.modal.tsx` (support edit mode or add
+  edit modals)
+- `frontend/src/app/(dashboard)/inventory/medicines/page.tsx`
+- `frontend/src/components/inventory/add-medicine-modal.tsx` + new
+  medicine edit/detail modal
+- New `frontend/src/components/inventory/medicine-forms-section.tsx` and
+  manufacturers pages/modals (or new pages `/inventory/medicine-forms`,
+  `/inventory/manufacturers`)
+- `frontend/src/app/(dashboard)/inventory/medicines/[id]`? Prefer modal first
+  to match existing UI patterns; use `getMedicine` when opening edit/detail.
+- `frontend/src/components/layout/nav-data.ts` if new pages are added
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Categories/Brands/Units edit**:
+   - Add `Edit` item to existing `RowMenu` on each page next to Delete.
+   - Reuse/extend the add modal to prefill existing values and submit the
+     `update*` wrapper; enforce server validation errors.
+   - Reload the list after save; keep Delete confirmation.
+2. [ ] **Medicine detail/edit**:
+   - Add row action “Edit” (and optional view) that fetches `getMedicine(id)`
+     to populate the form (do not rely only on list fields if they omit
+     detail fields).
+   - Submit only changed fields via `updateMedicine` or full editable payload
+     as the API expects (check schema).
+   - Keep list reload/refresh after save.
+3. [ ] **Unit conversions**:
+   - In the medicine detail/edit modal or a dedicated modal opened from the
+     medicine row, show conversions via `listUnitConversions(medicineId)`.
+   - Add form for `createUnitConversion` (from unit, to unit, factor per
+     schema) and Delete confirmation for `deleteUnitConversion`.
+   - Refresh conversions after mutation; handle empty state.
+4. [ ] **Medicine forms & Manufacturers**:
+   - Build a page/modal per entity using existing Categories page pattern:
+     `list*`, create, edit, delete with `ConfirmDialog`.
+   - Ensure they appear in the medicine add/edit dropdowns after refresh.
+   - Add navigation entries if new pages are used; match backend permission
+     dependency (likely catalogue/manage permission used by existing
+     reference pages).
+5. [ ] Add i18n keys for edit titles, delete confirmations, unit conversion
+      labels, empty/error states in both locales.
+
+**Acceptance:** all 14 endpoints called from a UI flow; category/brand/unit
+edit works from row action; medicine create/edit/delete still works; unit
+conversions can be added/listed/removed; medicine forms/manufacturers CRUD
+works.
+
+---
+
+## Phase 5 — Customers completion (4 endpoints)
+
+Endpoints:
+
+- [ ] `GET /api/v1/customers/{customer_id}`
+- [ ] `PATCH /api/v1/customers/{customer_id}`
+- [ ] `GET /api/v1/customers/{customer_id}/transactions`
+- [ ] `PATCH /api/v1/customer-groups/{group_id}`
+
+Files to edit/add:
+
+- `frontend/src/app/(dashboard)/customers/page.tsx`
+- `frontend/src/components/customers/add-customer-modal.tsx` (or new
+  `edit-customer-modal.tsx` / detail modal)
+- `frontend/src/app/(dashboard)/customers/groups/page.tsx`
+- `frontend/src/components/customers/add-group-modal.tsx` (edit mode or new
+  modal)
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] Add customer row action “View/Edit”:
+   - On open, call `getCustomer(id)` to load full record.
+   - Show profile details and editable fields (name, phone, email, group,
+     notes, address fields as supported by schema).
+   - Save via `updateCustomer(id, changedFields)`; refresh list on success.
+2. [ ] Add customer transaction history in the customer detail modal:
+   - Call `listCustomerTransactions(id, query)` with pagination/filter gap as
+     supported by wrapper.
+   - Show empty state when no rows; keep page-level `/customers/transactions`
+     unchanged.
+3. [ ] Customer groups edit:
+   - Add Edit action to group cards/rows.
+   - Open modal prefilled with current group fields; submit
+     `updateCustomerGroup(id, body)`.
+   - Refresh groups after save; confirm delete behavior unchanged.
+4. [ ] Add i18n keys for customer edit/detail, transactions section, group
+      edit.
+
+**Acceptance:** customer update persists and list reflects it; per-customer
+transactions load; customer group edit updates group name/discount fields and
+reflects in customer form.
+
+---
+
+## Phase 6 — Finance completion (9 endpoints)
+
+Endpoints:
+
+- [ ] `POST /api/v1/cash-registers`
+- [ ] `GET /api/v1/cash-register-sessions/{register_session_id}`
+- [ ] `POST /api/v1/cash-register-sessions/{register_session_id}/review`
+- [ ] `GET /api/v1/expenses/{expense_id}`
+- [ ] `PATCH /api/v1/expenses/{expense_id}`
+- [ ] `POST /api/v1/expenses/{expense_id}/cancel`
+- [ ] `POST /api/v1/income`
+- [ ] `GET /api/v1/income/{income_id}`
+- [ ] `POST /api/v1/income/{income_id}/cancel`
+
+Files to add/edit:
+
+- `frontend/src/app/(dashboard)/finance/cash-register/page.tsx`
+- `frontend/src/app/(dashboard)/finance/expenses/page.tsx`
+- `frontend/src/app/(dashboard)/finance/income/page.tsx`
+- New modal components under `frontend/src/components/finance/`:
+  `create-register-modal.tsx`, `session-detail-modal.tsx`,
+  `review-session-modal.tsx`, `expense-detail-modal.tsx`,
+  `edit-expense-modal.tsx`, `cancel-expense-modal.tsx`,
+  `create-income-modal.tsx`, `income-detail-modal.tsx`,
+  `cancel-income-modal.tsx`
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Cash registers**:
+   - Add “New Register” action on cash-register page → modal with name,
+     location, active toggle → `createCashRegister`; refresh register list.
+   - Confirm backend field names from `finance.ts` types (`CashRegisterCreate`).
+2. [ ] **Register session detail & review**:
+   - Clicking a session/row opens detail modal calling
+     `getRegisterSession(id)` and shows opening float, expected cash,
+     counted, variance, totals, timestamps.
+   - For closed sessions with pending review (per backend status rules), show
+     “Review” action → modal with note/decision fields from backend →
+     `reviewRegisterSession`.
+   - Refresh sessions and detail after review; keep existing close/open
+     flows working.
+3. [ ] **Expenses**:
+   - Row menu/actions: View (`getExpense`), Edit (`updateExpense`), Cancel
+     (`cancelExpense` with reason/confirm as schema requires).
+   - Reuse AddExpenseModal fields for edit, prefilled from `getExpense`.
+   - Hide/disable edit/cancel for already-cancelled expenses; reload list on
+     success.
+4. [ ] **Income**:
+   - Add “New Income” button to income page header (currently absent).
+   - Create modal with fields from `IncomeCreate` (source, amount, date,
+     payment method, description/reference per schema) → `createIncome`.
+   - Row actions: View (`getIncome`) and Cancel (`cancelIncome` with reason).
+   - Reload summary/list after create/cancel.
+5. [ ] Ensure money fields remain strings and display through `formatCurrency`;
+      amount inputs use strings and server validation errors are shown.
+6. [ ] Add all i18n keys in both locales; verify permissions per route.
+
+**Acceptance:** create register, view/review session, expense view/edit/cancel,
+income create/view/cancel all work end-to-end; list and totals refresh.
+
+---
+
+## Phase 7 — Prescriptions completion (7 endpoints)
+
+Endpoints:
+
+- [ ] `PATCH /api/v1/prescriptions/{prescription_id}`
+- [ ] `GET /api/v1/prescriptions/{prescription_id}/dispensings`
+- [ ] `GET /api/v1/dispensings/{dispensing_id}`
+- [ ] `GET /api/v1/prescriptions/{prescription_id}/attachments`
+- [ ] `POST /api/v1/prescriptions/{prescription_id}/attachments`
+- [ ] `GET /api/v1/attachments/{attachment_id}/content`
+- [ ] `DELETE /api/v1/attachments/{attachment_id}`
+
+Files to add/edit:
+
+- `frontend/src/app/(dashboard)/prescriptions/details/page.tsx`
+- `frontend/src/components/prescriptions/` (new `edit-prescription-modal.tsx`,
+  `dispensings-section.tsx`, `dispensing-detail-modal.tsx`,
+  `attachments-section.tsx`, `attachment-preview-modal.tsx` as needed)
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Edit prescription**:
+   - Add “Edit” action on details page and/or list row menu.
+   - Prefill form from existing prescription detail; submit only editable
+     fields via `updatePrescription(id, patch)`.
+   - Respect backend status restrictions (e.g. dispensed/cancelled rows may
+     reject edits) and render server error codes clearly.
+   - Refresh detail/list after success.
+2. [ ] **Dispensing history**:
+   - On details page add a “Dispensing history” section using
+     `listDispensings(prescriptionId)`.
+   - Each row shows dispensing number/date/status/items summary (per
+     `DispensingSummary` type).
+   - Clicking a row opens detail modal using `getDispensing(dispensingId)`.
+   - Reload history after a new dispense (existing dispense modal callback).
+3. [ ] **Attachments**:
+   - Add attachments section on details page using `listAttachments`.
+   - Upload button opens file picker/upload control; build `FormData` and call
+     `uploadAttachment(prescriptionId, formData)`; show upload progress/busy,
+     validation and server errors; refresh list on success.
+   - View/preview uses `attachmentContentUrl(attachmentId)`; follow security
+     rules (do not store PHI in localStorage/cache; render safely; no
+     persistent caching). If direct URL is used, handle auth/expiry and errors.
+   - Delete with confirmation via `deleteAttachment(id)`; refresh list.
+   - Add empty state and loading/error states.
+4. [ ] Add i18n keys for sections, buttons, confirmation, upload errors,
+      attachment MIME/size errors, dispensing detail labels.
+
+**Acceptance:** edit prescription persists; history lists and opens detail;
+attachments list/upload/view/delete work with proper states; no PHI persisted
+client-side.
+
+---
+
+## Phase 8 — Purchasing completion (10 endpoints)
+
+Endpoints:
+
+- [ ] `GET /api/v1/suppliers/{supplier_id}`
+- [ ] `PATCH /api/v1/suppliers/{supplier_id}`
+- [ ] `GET /api/v1/purchase-orders/{order_id}`
+- [ ] `PATCH /api/v1/purchase-orders/{order_id}`
+- [ ] `GET /api/v1/goods-receipts/{receipt_id}`
+- [ ] `POST /api/v1/purchases`
+- [ ] `GET /api/v1/purchases/{purchase_id}`
+- [ ] `PATCH /api/v1/purchases/{purchase_id}`
+- [ ] `POST /api/v1/purchases/{purchase_id}/post`
+- [ ] `GET /api/v1/purchase-returns/{return_id}`
+
+Files to add/edit:
+
+- `frontend/src/app/(dashboard)/purchases/suppliers/page.tsx` +
+  `components/purchases/add-supplier-modal.tsx` or new edit modal
+- `frontend/src/app/(dashboard)/purchases/orders/page.tsx` + new order
+  detail/edit modal
+- `frontend/src/app/(dashboard)/purchases/goods-received/page.tsx` + new
+  receipt detail modal
+- `frontend/src/app/(dashboard)/purchases/page.tsx` + new purchase form/detail
+  modals
+- `frontend/src/app/(dashboard)/purchases/returns/page.tsx` + return detail
+  modal
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Suppliers edit**:
+   - Row action Edit → load `getSupplier(id)`, open prefilled modal → submit
+     `updateSupplier(id, changes)`; refresh list. Keep AddSupplierModal.
+2. [ ] **Purchase order detail/edit**:
+   - Row click/“View” opens detail modal calling `getPurchaseOrder(id)` showing
+     header, lines, totals, status/actions.
+   - For draft orders add “Edit” → `updatePurchaseOrder(id, body)` with
+     line editing; reload detail and list after save.
+   - Do not re-implement existing submit/approve/cancel behavior; ensure
+     refresh works from detail modal.
+3. [ ] **Goods receipt detail**:
+   - Row action/click opens modal calling `getGoodsReceipt(id)` showing
+     supplier, location, lines, status; keep existing post action and refresh
+     both modal/list.
+4. [ ] **Purchase workflow** (currently `/purchases` has a disabled New
+      Purchase button):
+   - Enable and implement create-purchase modal/page using `createPurchase`
+     with idempotency key and backend `PurchaseCreate` fields (supplier,
+     location, lines, discounts/taxes as schema).
+   - Add detail modal via `getPurchase(id)`.
+   - For drafts offer Edit via `updatePurchase` and Post via `postPurchase`
+     with confirmation; disable/edit rules per backend status.
+   - Refresh list after every mutation; handle `purchase.*` server errors.
+5. [ ] **Purchase returns detail**:
+   - Row action/click opens modal calling `getPurchaseReturn(id)` showing
+     lines, refund/supplier/status; keep existing approve/reject actions and
+     reload list after action.
+6. [ ] Add i18n keys for all new modals, status/action labels, validation
+      errors; ensure en/bn parity.
+
+**Acceptance:** supplier edit works; PO detail/edit works for drafts; GRN
+detail works; purchase create/edit/post/detail works end-to-end; purchase
+return detail works; all existing actions still function.
+
+---
+
+## Phase 9 — Quotations, Roles, Staff (6 endpoints)
+
+Endpoints:
+
+- [ ] `PATCH /api/v1/quotations/{quotation_id}` (Quotations 1)
+- [ ] `PATCH /api/v1/roles/{role_id}` (Roles 1)
+- [ ] `GET /api/v1/staff/{staff_member_id}` (Staff 4)
+- [ ] `PATCH /api/v1/staff/{staff_member_id}`
+- [ ] `POST /api/v1/staff/{staff_member_id}/roles`
+- [ ] `POST /api/v1/staff/{staff_member_id}/reset-password`
+
+Files to edit/add:
+
+- `frontend/src/app/(dashboard)/sales/quotations/page.tsx` +
+  `components/quotations/quotation-form-modal.tsx` (edit mode) /
+  `quotation-detail-modal.tsx`
+- `frontend/src/app/(dashboard)/staff/roles/page.tsx` + role edit modal
+- `frontend/src/app/(dashboard)/staff/page.tsx` + staff detail/edit modals,
+  role assignment modal, reset-password modal
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Quotation edit**:
+   - In quotation detail/list, allow editing draft quotations via
+     `updateQuotation(id, body)`.
+   - Reuse `quotation-form-modal` or add edit mode prefilled with current
+     quotation/lines; disable for non-draft statuses.
+   - Refresh detail/list after save.
+2. [ ] **Role edit**:
+   - Add Edit action on roles page opening modal with role name/description
+     prefilled; submit `updateRole(id, body)`; refresh list.
+   - Keep permission editing modal separate (`setRolePermissions` already
+     wired).
+3. [ ] **Staff detail/edit**:
+   - Row click/View opens detail modal via `getStaff(id)` showing profile,
+     status, roles, last login.
+   - Edit action loads `getStaff` then opens prefilled edit form →
+     `updateStaff(id, changedFields)`; refresh list/detail.
+4. [ ] **Staff role assignment**:
+   - In staff detail/menu add “Assign roles” modal listing all roles from
+     `listRoles()` with current assignments selected; submit
+     `setStaffRoles(id, { role_ids })`; refresh staff list/detail.
+   - Confirm backend expected body shape in `staff.ts` wrapper.
+5. [ ] **Reset staff password**:
+   - Add “Reset password” action with confirmation + `resetStaffPassword`
+     modal/body per backend schema; show server message on success, handle
+     errors; never log or store the password.
+6. [ ] Add i18n keys for all modals/actions; keep existing status modal.
+
+**Acceptance:** quotation edit works for drafts; role rename/edit works;
+staff detail/edit/roles/reset-password all call endpoints and refresh; sensitive
+password values are not retained.
+
+---
+
+## Phase 10 — Stock & stock documents (4 endpoints)
+
+Endpoints:
+
+- [ ] `GET /api/v1/stock/{batch_id}/movements`
+- [ ] `GET /api/v1/stock-adjustments/{adjustment_id}`
+- [ ] `GET /api/v1/stock-transfers/{transfer_id}`
+- [ ] `GET /api/v1/stock-counts/{count_id}`
+
+Files to edit/add:
+
+- `frontend/src/app/(dashboard)/inventory/stock/page.tsx` and/or
+  `frontend/src/app/(dashboard)/inventory/batches/page.tsx` (movement action)
+- `frontend/src/app/(dashboard)/inventory/adjustments/page.tsx`
+- `frontend/src/app/(dashboard)/inventory/transfers/page.tsx`
+- `frontend/src/app/(dashboard)/inventory/counts/page.tsx`
+- New reusable detail modal(s) under `frontend/src/components/inventory/`
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Batch movements**:
+   - Add “Movements” action on stock/batch rows that have a batch id.
+   - Modal calls `listBatchMovements(batchId, query)` and shows date, type,
+     quantity in/out, reference/document, reason/note, running balance if
+     returned.
+   - Handle pagination/filter params supported by wrapper; empty/error states.
+2. [ ] **Adjustment detail**:
+   - Row click/View opens modal via `getStockAdjustment(id)`; show document
+     number, location, reason, lines, quantities, status, created by/at.
+3. [ ] **Transfer detail**:
+   - Row click/View opens modal via `getStockTransfer(id)`; show source/dest,
+     lines, status, dispatch/receive timestamps.
+   - Existing dispatch/receive actions remain; refresh detail/list after.
+4. [ ] **Count detail**:
+   - Row click/View opens modal via `getStockCount(id)`; show count lines,
+     counted vs expected/variance, status; keep post action and refresh both.
+5. [ ] Add i18n keys for modal titles/columns/labels and empty states.
+
+**Acceptance:** movement ledger opens per batch; each document type opens its
+detail modal and reflects mutations; existing create/dispatch/receive/post
+flows unchanged.
+
+---
+
+## Phase 11 — Sales adjustments (3 endpoints)
+
+Endpoints:
+
+- [ ] `GET /api/v1/sales/{sale_id}`
+- [ ] `POST /api/v1/sales/{sale_id}/void`
+- [ ] `POST /api/v1/sales/{sale_id}/returns`
+
+Files to add/edit:
+
+- `frontend/src/components/sales/sale-detail-modal.tsx`
+- `frontend/src/app/(dashboard)/sales/page.tsx` and
+  `frontend/src/app/(dashboard)/sales/invoices/page.tsx` (actions wiring)
+- New `frontend/src/components/sales/void-sale-modal.tsx`
+- New `frontend/src/components/sales/create-sale-return-modal.tsx`
+- `frontend/src/app/(dashboard)/sales/returns/page.tsx` (trigger/reload list)
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Sale detail (`getSale`)**:
+   - On opening sale detail modal, fetch `getSale(id)` alongside/for the
+     receipt payload. Show full sale detail (status, payment status, lines,
+     totals, balance) and keep receipt print using existing receipt endpoint.
+   - Handle loading inside modal and errors with retry.
+2. [ ] **Void sale**:
+   - Add “Void sale” action on posted sales (detail modal and/or row menu),
+     visible only when status allows.
+   - Confirmation modal requires a non-empty `reason`, warns that stock is
+     reversed and the action is recorded; submit `voidSale(id, { reason })`.
+   - Handle server error `sale.not_voidable` (e.g. has returns) with clear
+     message; refresh sale list/detail after success.
+3. [ ] **Sale return**:
+   - Add “New return” entry on `/sales/returns` and/or sale detail for posted
+     sales.
+   - Build return modal from `SaleReturnCreateRequest`: select sale/lines,
+     return quantity (integer, capped by sold quantity), per-item restock
+     checkbox, reason code/notes as schema requires.
+   - Submit with a stable `Idempotency-Key` generated per submit attempt
+     (`newIdempotencyKey`) → `createSaleReturn(saleId, body)`.
+   - Show server-computed refund/return summary; refresh `/sales/returns`
+     audit trail list and sale list; handle partial/complete return states.
+4. [ ] Update `/sales/returns` copy so it also explains creating returns, not
+      only reading the audit trail.
+5. [ ] Add i18n keys for void/return modals, reason labels, errors, success.
+
+**Acceptance:** sale detail fetches full sale; void with reason works and
+updates status; sale return with idempotency works and appears in returns
+audit list; server restrictions displayed correctly.
+
+---
+
+## Phase 12 — Settings, tax rules, reports CSV, health (5 endpoint items + partial)
+
+Endpoints / gaps:
+
+- [ ] `GET /api/v1/settings/bank-accounts/{account_id}`
+- [ ] `GET /api/v1/tax-rules/{rule_id}`
+- [ ] `DELETE /api/v1/tax-rules/{rule_id}`
+- [ ] `GET /api/v1/health`
+- [ ] `GET /api/v1/readiness`
+- [ ] Partial: CSV export on `GET /api/v1/reports/{kind}` (`getReportCsv`)
+
+Files to edit/add:
+
+- `frontend/src/components/settings/bank-accounts.tsx`
+- `frontend/src/components/settings/tax-rules.tsx`
+- `frontend/src/components/settings/system-version.tsx` (or settings page)
+- `frontend/src/components/reports/report-header.tsx` and/or all seven report
+  pages (`reports/sales`, `purchases`, `inventory`, `expiry`, `profit-loss`,
+  `tax`, `customers`)
+- `frontend/src/lib/i18n/en.json`, `bn.json`
+
+Steps:
+
+1. [ ] **Bank account single fetch**:
+   - When opening the edit bank account modal, fetch
+     `fetchBankAccount(id)` and show loading/error before prefilling.
+   - Submit existing `updateBankAccount`; refresh list.
+2. [ ] **Tax rules detail/delete**:
+   - Add “View/Edit” that fetches `fetchTaxRule(id)` to open prefilled detail/
+     edit modal (use existing update wrapper for save).
+   - Add “Delete” action with `ConfirmDialog` calling `deleteTaxRule(id)`;
+     handle backend constraint errors (rule in use) and refresh list.
+   - Keep existing activate/deactivate behavior from update endpoint.
+3. [ ] **Report CSV export**:
+   - Add/activate an “Export CSV” button on every report page using the
+     current filters (`from`, `to`, `location_id`) and `getReportCsv(kind, query)`.
+   - On click: fetch text, create Blob (`text/csv;charset=utf-8`), trigger
+     download with a sensible filename (kind + date range); show busy state
+     and error alert on failure. Do not reformat the CSV text.
+   - Keep JSON report loading unchanged.
+4. [ ] **Health/readiness display**:
+   - Add wrappers in `system.ts`; display in Settings General system panel
+     (near system version) or an operator status card: API liveness, database
+     readiness, schema status, last checked, Refresh button.
+   - Treat HTTP 503 with JSON body as a valid degraded status (not an unhandled
+     error); show which dependency failed without exposing secrets.
+   - These endpoints need no session; still render failures clearly.
+5. [ ] Add i18n keys for bank detail, tax delete, CSV export filename/error,
+      health statuses in both locales.
+
+**Acceptance:** bank account edit loads fresh record via GET; tax rule detail
+and delete work; each report page downloads valid CSV matching current
+filters; settings shows health/readiness including 503 degraded states.
+
+---
+
+## Phase 13 — Final verification & documentation
+
+- [ ] Re-run endpoint coverage check against `docs/remaining-apis.md`:
+  every listed endpoint has a client wrapper and at least one UI call site.
+- [ ] Update `docs/remaining-apis.md` to reflect completed items (or archive
+      it / mark status complete) and update this plan's checkboxes.
+- [ ] Verify `en.json` and `bn.json` have identical key sets; no hardcoded UI
+      strings in new components.
+- [ ] Verify all new writes include required `Idempotency-Key` headers.
+- [ ] Verify permissions: new screens/actions hide or deny appropriately for
+      users without the backend permission; test with restricted account.
+- [ ] Run:
+  - `cd frontend && npm run lint`
+  - `cd frontend && npx tsc --noEmit`
+  - `cd frontend && npm run build`
+  - Backend smoke test against running API for each new flow (or existing test
+    suite if present).
+- [ ] Manual E2E checklist:
+  - [ ] Audit list, detail, verify, rebuild with reason
+  - [ ] 2FA enrol/verify/disable; profile password change
+  - [ ] Catalogue edits + medicine forms/manufacturers + unit conversions
+  - [ ] Customer edit/detail/transactions + group edit
+  - [ ] Cash register create/session detail/review; expense edit/cancel;
+        income create/cancel
+  - [ ] Prescription edit, dispensing history, attachment upload/view/delete
+  - [ ] Supplier edit, PO detail/edit, GRN detail, purchase create/edit/post,
+        purchase return detail
+  - [ ] Quotation edit, role edit, staff detail/edit/roles/reset password
+  - [ ] Batch movements, adjustment/transfer/count detail
+  - [ ] Sale detail, void sale with reason, sale return with idempotency
+  - [ ] Bank account single fetch, tax rule detail/delete, report CSV
+        download, health/readiness panel
+
+---
+
+## Quick coverage checklist (all 69 endpoints, unique)
+
+Use this as the master checkbox while implementing. Phase 1 covers the client
+wrapper for every endpoint; each endpoint is checked off here when its UI flow
+is implemented and verified.
+
+### Phase 2 audit (3)
+- [ ] `GET /audit-logs/verify`
+- [ ] `POST /audit-logs/verify/rebuild`
+- [ ] `GET /audit-logs/{audit_log_id}`
+
+### Phase 3 auth & own password (4)
+- [ ] `POST /auth/2fa/enrol`
+- [ ] `POST /auth/2fa/verify`
+- [ ] `POST /auth/2fa/disable`
+- [ ] `POST /staff/me/password`
+
+### Phase 4 catalogue (14)
+- [ ] `PATCH /categories/{category_id}`
+- [ ] `PATCH /brands/{brand_id}`
+- [ ] `PATCH /units/{unit_id}`
+- [ ] `POST /medicine-forms`
+- [ ] `PATCH /medicine-forms/{form_id}`
+- [ ] `DELETE /medicine-forms/{form_id}`
+- [ ] `POST /manufacturers`
+- [ ] `PATCH /manufacturers/{manufacturer_id}`
+- [ ] `DELETE /manufacturers/{manufacturer_id}`
+- [ ] `GET /medicines/{medicine_id}`
+- [ ] `PATCH /medicines/{medicine_id}`
+- [ ] `GET /medicines/{medicine_id}/unit-conversions`
+- [ ] `POST /medicines/{medicine_id}/unit-conversions`
+- [ ] `DELETE /unit-conversions/{conversion_id}`
+
+### Phase 5 customers (4)
+- [ ] `GET /customers/{customer_id}`
+- [ ] `PATCH /customers/{customer_id}`
+- [ ] `GET /customers/{customer_id}/transactions`
+- [ ] `PATCH /customer-groups/{group_id}`
+
+### Phase 6 finance (9)
+- [ ] `POST /cash-registers`
+- [ ] `GET /cash-register-sessions/{register_session_id}`
+- [ ] `POST /cash-register-sessions/{register_session_id}/review`
+- [ ] `GET /expenses/{expense_id}`
+- [ ] `PATCH /expenses/{expense_id}`
+- [ ] `POST /expenses/{expense_id}/cancel`
+- [ ] `POST /income`
+- [ ] `GET /income/{income_id}`
+- [ ] `POST /income/{income_id}/cancel`
+
+### Phase 7 prescriptions (7)
+- [ ] `PATCH /prescriptions/{prescription_id}`
+- [ ] `GET /prescriptions/{prescription_id}/dispensings`
+- [ ] `GET /dispensings/{dispensing_id}`
+- [ ] `GET /prescriptions/{prescription_id}/attachments`
+- [ ] `POST /prescriptions/{prescription_id}/attachments`
+- [ ] `GET /attachments/{attachment_id}/content`
+- [ ] `DELETE /attachments/{attachment_id}`
+
+### Phase 8 purchasing (10)
+- [ ] `GET /suppliers/{supplier_id}`
+- [ ] `PATCH /suppliers/{supplier_id}`
+- [ ] `GET /purchase-orders/{order_id}`
+- [ ] `PATCH /purchase-orders/{order_id}`
+- [ ] `GET /goods-receipts/{receipt_id}`
+- [ ] `POST /purchases`
+- [ ] `GET /purchases/{purchase_id}`
+- [ ] `PATCH /purchases/{purchase_id}`
+- [ ] `POST /purchases/{purchase_id}/post`
+- [ ] `GET /purchase-returns/{return_id}`
+
+### Phase 9 quotations/roles/staff (6)
+- [ ] `PATCH /quotations/{quotation_id}`
+- [ ] `PATCH /roles/{role_id}`
+- [ ] `GET /staff/{staff_member_id}`
+- [ ] `PATCH /staff/{staff_member_id}`
+- [ ] `POST /staff/{staff_member_id}/roles`
+- [ ] `POST /staff/{staff_member_id}/reset-password`
+
+### Phase 10 stock/documents (4)
+- [ ] `GET /stock/{batch_id}/movements`
+- [ ] `GET /stock-adjustments/{adjustment_id}`
+- [ ] `GET /stock-transfers/{transfer_id}`
+- [ ] `GET /stock-counts/{count_id}`
+
+### Phase 11 sales (3)
+- [ ] `GET /sales/{sale_id}`
+- [ ] `POST /sales/{sale_id}/void`
+- [ ] `POST /sales/{sale_id}/returns`
+
+### Phase 12 settings/tax/health + partial (5)
+- [ ] `GET /settings/bank-accounts/{account_id}`
+- [ ] `GET /tax-rules/{rule_id}`
+- [ ] `DELETE /tax-rules/{rule_id}`
+- [ ] `GET /health`
+- [ ] `GET /readiness`
+- [ ] CSV export wired on all report pages (`format=csv`)

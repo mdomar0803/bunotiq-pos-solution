@@ -228,6 +228,24 @@ export function updateOwnProfile(
   return patch<StaffProfile>("/staff/me", body);
 }
 
+/**
+ * Change your own password.
+ *
+ * Every other session is revoked, so a stolen session dies with the
+ * password change. The body matches `/auth/password/change`; the
+ * profile screen uses this endpoint while `/settings/security` uses the
+ * auth one.
+ */
+export function changeOwnPassword(input: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return post<{ message: string }>("/staff/me/password", {
+    current_password: input.current_password,
+    new_password: input.new_password,
+  });
+}
+
 // --- roles and permissions --------------------------------------------------
 
 /** The roles list. */

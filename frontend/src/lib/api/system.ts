@@ -12,7 +12,24 @@
  * session.
  */
 
-import { get } from "@/lib/api/client";
+import { ApiError, get } from "@/lib/api/client";
+
+/** The process liveness answer. */
+export type HealthResponse = {
+  status: string;
+};
+
+/**
+ * The readiness answer.
+ *
+ * A `503` still carries this body with the failing dependency named —
+ * `database: unavailable` or `schema: mismatch` — so it is a degraded
+ * state, not a generic failure.
+ */
+export type ReadinessResponse = {
+  status: string;
+  dependencies: Record<string, string>;
+};
 
 /** The versions, and whether they agree. */
 export type SystemVersion = {
@@ -38,4 +55,41 @@ type Envelope<T> = { data: T };
 export async function fetchSystemVersion(): Promise<SystemVersion> {
   const body = await get<Envelope<SystemVersion>>("/system/version");
   return body.data;
+}
+
+/**
+ * Check that the API process is up. Public; no session required.
+ *
+ * Deliberately does not touch the database — that is what readiness is
+ * for.
+ */
+export function fetchHealth(): Promise<HealthResponse> {
+  return get<HealthResponse>("/health");
+}
+
+/**
+ * Check that the API's dependencies are ready. Public; no session
+ * required.
+ *
+ * A `503` is a valid degraded answer: the body names the failing
+ * dependency. It is returned as a readiness result so a status panel
+ * can render which dependency is down instead of a generic failure.
+ */
+export async function fetchReadiness(): Promise<ReadinessResponse> {
+  try {
+    return await get<ReadinessResponse>("/readiness");
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 503) {
+      const body = error.body as Partial<ReadinessResponse> | null;
+      if (
+        body &&
+        typeof body.status === "string" &&
+        body.dependencies &&
+        typeof body.dependencies === "object"
+      ) {
+        return body as ReadinessResponse;
+      }
+    }
+    throw error;
+  }
 }
