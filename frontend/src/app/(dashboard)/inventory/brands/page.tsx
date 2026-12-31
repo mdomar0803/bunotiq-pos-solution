@@ -13,7 +13,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
@@ -25,9 +25,11 @@ import { iconTones, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { AddBrandModal } from "@/components/inventory/add-brand-modal";
-import { ResourceState } from "@/components/ui/resource-state";
+import { SectionCard } from "@/components/dashboard/section-card";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { deleteBrand, listBrands, type Brand } from "@/lib/api/catalogue";
 import { cn } from "@/lib/utils";
@@ -55,12 +57,18 @@ function toneFor(id: string): IconTone {
 
 export default function BrandsPage() {
   const { t } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+  const canManage = can("inventory.manage_categories");
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<Brand | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Brand | null>(null);
 
-  const brands = useResource<Brand[]>(() => listBrands(), []);
+  const brands = useResource<Brand[] | null>(
+    () => (canManage ? listBrands() : Promise.resolve(null)),
+    [canManage],
+  );
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -127,6 +135,13 @@ export default function BrandsPage() {
           label={brand.name}
           actions={[
             {
+              label: t("inventory.edit"),
+              onSelect: () => {
+                setEditing(brand);
+                setAddOpen(true);
+              },
+            },
+            {
               label: t("inventory.delete"),
               destructive: true,
               onSelect: () => setPendingDelete(brand),
@@ -148,54 +163,85 @@ export default function BrandsPage() {
         title={t("inventory.brands.title")}
         description={t("inventory.brands.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+          <ActionButton
+            variant="primary"
+            onClick={() => {
+              setEditing(null);
+              setAddOpen(true);
+            }}
+          >
             <Plus className="size-4" strokeWidth={2.2} />
             {t("inventory.brands.add")}
           </ActionButton>
         }
       />
 
-      <Toolbar>
-        <SearchField
-          placeholder={t("inventory.brands.searchPlaceholder")}
-          value={query}
-          onChange={setQuery}
-          ariaLabel={t("common.search")}
-        />
-      </Toolbar>
+      {sessionLoading ? (
+        <LoadingState />
+      ) : !canManage ? (
+        <SectionCard className="flex flex-col items-center gap-3 px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("inventory.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("inventory.permission.description")}
+          </p>
+        </SectionCard>
+      ) : (
+        <>
+          <Toolbar>
+            <SearchField
+              placeholder={t("inventory.brands.searchPlaceholder")}
+              value={query}
+              onChange={setQuery}
+              ariaLabel={t("common.search")}
+            />
+          </Toolbar>
 
-      <ResourceState
-        loading={brands.loading}
-        error={brands.error}
-        empty={filtered.length === 0}
-        hasRows={filtered.length > 0}
-        emptyMessage={t("inventory.brands.empty")}
-        onRetry={brands.reload}
-      >
-        <DataTable
-          columns={columns}
-          rows={filtered}
-          getRowKey={(brand) => brand.id}
-          minWidth="min-w-[780px]"
-          emptyMessage={t("inventory.brands.empty")}
-        />
-      </ResourceState>
+          <ResourceState
+            loading={
+              brands.loading ||
+              (canManage && brands.data === null && !brands.error)
+            }
+            error={brands.error}
+            empty={filtered.length === 0}
+            hasRows={filtered.length > 0}
+            emptyMessage={t("inventory.brands.empty")}
+            onRetry={brands.reload}
+          >
+            <DataTable
+              columns={columns}
+              rows={filtered}
+              getRowKey={(brand) => brand.id}
+              minWidth="min-w-[780px]"
+              emptyMessage={t("inventory.brands.empty")}
+            />
+          </ResourceState>
 
-      <AddBrandModal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onSaved={brands.reload}
-      />
+          <AddBrandModal
+            open={addOpen}
+            editing={editing}
+            onClose={() => {
+              setAddOpen(false);
+              setEditing(null);
+            }}
+            onSaved={brands.reload}
+          />
 
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onClose={() => setPendingDelete(null)}
-        name={pendingDelete?.name ?? ""}
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          await remove(pendingDelete);
-        }}
-      />
+          <ConfirmDialog
+            open={pendingDelete !== null}
+            onClose={() => setPendingDelete(null)}
+            name={pendingDelete?.name ?? ""}
+            onConfirm={async () => {
+              if (!pendingDelete) return;
+              await remove(pendingDelete);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

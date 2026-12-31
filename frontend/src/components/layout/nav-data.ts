@@ -87,6 +87,18 @@ export const navItems: NavItem[] = [
       { label: "Brands", href: "/inventory/brands", permission: "inventory.manage_categories", icon: Store },
       { label: "Units", href: "/inventory/units", permission: "inventory.manage_categories", icon: Waypoints },
       {
+        label: "Dosage Forms",
+        href: "/inventory/medicine-forms",
+        permission: "inventory.manage_categories",
+        icon: Layers,
+      },
+      {
+        label: "Manufacturers",
+        href: "/inventory/manufacturers",
+        permission: "inventory.manage_categories",
+        icon: Building2,
+      },
+      {
         label: "Batches",
         href: "/inventory/batches",
         permission: "inventory.manage_batches",

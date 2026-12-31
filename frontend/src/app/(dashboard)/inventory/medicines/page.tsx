@@ -20,7 +20,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Pill, Plus, SlidersHorizontal } from "lucide-react";
+import { Download, Lock, Pill, Plus, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -30,12 +30,16 @@ import {
 } from "@/components/inventory/data-table";
 import { IconTile, type IconTone } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { RowMenu } from "@/components/inventory/row-menu";
+import { RowMenu, type RowMenuAction } from "@/components/inventory/row-menu";
 import { Pagination } from "@/components/inventory/pagination";
 import { AddMedicineModal } from "@/components/inventory/add-medicine-modal";
-import { ResourceState } from "@/components/ui/resource-state";
+import { EditMedicineModal } from "@/components/inventory/edit-medicine-modal";
+import { UnitConversionsModal } from "@/components/inventory/unit-conversions-modal";
+import { SectionCard } from "@/components/dashboard/section-card";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   deleteMedicine,
@@ -66,30 +70,51 @@ function isOutOfStock(medicine: Medicine): boolean {
 
 export default function MedicinesPage() {
   const { t, locale } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+
+  const canView = can("inventory.view_medicines");
+  const canAdd = can("inventory.add_medicine");
+  const canEdit = can("inventory.edit_medicine");
+  const canDelete = can("inventory.delete_medicine");
+  const canManageCategories = can("inventory.manage_categories");
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [conversionsMedicine, setConversionsMedicine] =
+    useState<Medicine | null>(null);
   const [page, setPage] = useState(1);
   const [pendingDelete, setPendingDelete] = useState<Medicine | null>(null);
 
   // The filters go to the server. The category list is the complete
   // set, so the dropdown never offers a subset of the vocabulary.
-  const categories = useResource<Category[]>(() => listCategories(), []);
-
-  const medicines = useResource<Medicine[]>(
+  const categories = useResource<Category[]>(
     () =>
-      listMedicines({
+      canManageCategories
+        ? listCategories()
+        : Promise.resolve([]),
+    [canManageCategories],
+  );
+
+  const medicines = useResource<Medicine[] | null>(
+    () => {
+      if (!canView) return Promise.resolve(null);
+
+      return listMedicines({
         search: query.trim() || undefined,
         category_id: category === "all" ? undefined : category,
         stock_status:
-          status === "all" ? undefined : (status as "in_stock" | "low" | "out_of_stock"),
+          status === "all"
+            ? undefined
+            : (status as "in_stock" | "low" | "out_of_stock"),
         page,
         page_size: PAGE_SIZE,
-      }),
-    [query, category, status, page],
+      });
+    },
+    [canView, query, category, status, page],
   );
 
   const categoryOptions = useMemo(
@@ -200,18 +225,28 @@ export default function MedicinesPage() {
     {
       header: t("common.actions"),
       align: "right",
-      cell: (medicine) => (
-        <RowMenu
-          label={medicine.name}
-          actions={[
-            {
-              label: t("inventory.delete"),
-              destructive: true,
-              onSelect: () => setPendingDelete(medicine),
-            },
-          ]}
-        />
-      ),
+      cell: (medicine) => {
+        const actions: RowMenuAction[] = [];
+        if (canEdit) {
+          actions.push({
+            label: t("inventory.edit"),
+            onSelect: () => setEditingId(medicine.id),
+          });
+        }
+        actions.push({
+          label: t("inventory.medicines.conversions"),
+          onSelect: () => setConversionsMedicine(medicine),
+        });
+        if (canDelete) {
+          actions.push({
+            label: t("inventory.delete"),
+            destructive: true,
+            onSelect: () => setPendingDelete(medicine),
+          });
+        }
+
+        return <RowMenu label={medicine.name} actions={actions} />;
+      },
     },
   ];
 
@@ -231,117 +266,158 @@ export default function MedicinesPage() {
         title={t("inventory.medicines.title")}
         description={t("inventory.medicines.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("inventory.medicines.add")}
-          </ActionButton>
+          canAdd ? (
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("inventory.medicines.add")}
+            </ActionButton>
+          ) : undefined
         }
       />
 
-      <Toolbar className="flex flex-col gap-3">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <SearchField
-            className="flex-1"
-            placeholder={t("inventory.medicines.searchPlaceholder")}
-            value={query}
-            onChange={(value) => {
-              setQuery(value);
-              setPage(1);
-            }}
-            ariaLabel={t("common.search")}
+      {sessionLoading ? (
+        <LoadingState />
+      ) : !canView ? (
+        <SectionCard className="flex flex-col items-center gap-3 px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("inventory.medicines.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("inventory.medicines.permission.description")}
+          </p>
+        </SectionCard>
+      ) : (
+        <>
+          <Toolbar className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+              <SearchField
+                className="flex-1"
+                placeholder={t("inventory.medicines.searchPlaceholder")}
+                value={query}
+                onChange={(value) => {
+                  setQuery(value);
+                  setPage(1);
+                }}
+                ariaLabel={t("common.search")}
+              />
+              <div className="flex items-center gap-2">
+                <ActionButton
+                  variant={filtersOpen ? "primary" : "outline"}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  aria-expanded={filtersOpen}
+                >
+                  <SlidersHorizontal className="size-4" strokeWidth={1.9} />
+                  {t("inventory.medicines.filters")}
+                </ActionButton>
+                <ActionButton variant="outline">
+                  <Download className="size-4" strokeWidth={1.9} />
+                  {t("inventory.medicines.export")}
+                </ActionButton>
+              </div>
+            </div>
+
+            {filtersOpen ? (
+              <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
+                <Select
+                  ariaLabel={t("inventory.medicines.category")}
+                  options={categoryOptions}
+                  value={category}
+                  onChange={(value) => {
+                    setCategory(value);
+                    setPage(1);
+                  }}
+                />
+                <Select
+                  ariaLabel={t("inventory.medicines.allStatus")}
+                  options={statusOptions}
+                  value={status}
+                  onChange={(value) => {
+                    setStatus(value);
+                    setPage(1);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategory("all");
+                    setStatus("all");
+                    setQuery("");
+                    setPage(1);
+                  }}
+                  className="h-11 rounded-md px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                >
+                  {t("inventory.medicines.reset")}
+                </button>
+              </div>
+            ) : null}
+          </Toolbar>
+
+          <ResourceState
+            loading={
+              medicines.loading ||
+              (canView && medicines.data === null && !medicines.error)
+            }
+            error={medicines.error}
+            empty={rows.length === 0}
+            hasRows={rows.length > 0}
+            emptyMessage={t("inventory.medicines.empty")}
+            onRetry={medicines.reload}
+          >
+            <DataTable
+              columns={columns}
+              rows={rows}
+              getRowKey={(medicine) => medicine.id}
+              minWidth="min-w-[1000px]"
+              emptyMessage={t("inventory.medicines.empty")}
+              footer={
+                <Pagination
+                  summary={`${from}–${to} · ${rows.length}`}
+                  page={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setPage}
+                />
+              }
+            />
+          </ResourceState>
+
+          <AddMedicineModal
+            open={addOpen}
+            onClose={() => setAddOpen(false)}
+            onSaved={medicines.reload}
           />
-          <div className="flex items-center gap-2">
-            <ActionButton
-              variant={filtersOpen ? "primary" : "outline"}
-              onClick={() => setFiltersOpen((open) => !open)}
-              aria-expanded={filtersOpen}
-            >
-              <SlidersHorizontal className="size-4" strokeWidth={1.9} />
-              {t("inventory.medicines.filters")}
-            </ActionButton>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("inventory.medicines.export")}
-            </ActionButton>
-          </div>
-        </div>
 
-        {filtersOpen ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-3">
-            <Select
-              ariaLabel={t("inventory.medicines.category")}
-              options={categoryOptions}
-              value={category}
-              onChange={(value) => {
-                setCategory(value);
-                setPage(1);
-              }}
+          {editingId ? (
+            <EditMedicineModal
+              key={editingId}
+              medicineId={editingId}
+              onClose={() => setEditingId(null)}
+              onSaved={medicines.reload}
             />
-            <Select
-              ariaLabel={t("inventory.medicines.allStatus")}
-              options={statusOptions}
-              value={status}
-              onChange={(value) => {
-                setStatus(value);
-                setPage(1);
-              }}
+          ) : null}
+
+          {conversionsMedicine ? (
+            <UnitConversionsModal
+              key={conversionsMedicine.id}
+              medicine={conversionsMedicine}
+              canEdit={canEdit}
+              onClose={() => setConversionsMedicine(null)}
             />
-            <button
-              type="button"
-              onClick={() => {
-                setCategory("all");
-                setStatus("all");
-                setQuery("");
-                setPage(1);
-              }}
-              className="h-11 rounded-md px-3 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
-            >
-              {t("inventory.medicines.reset")}
-            </button>
-          </div>
-        ) : null}
-      </Toolbar>
+          ) : null}
 
-      <ResourceState
-        loading={medicines.loading && rows.length === 0}
-        error={medicines.error}
-        empty={rows.length === 0}
-        hasRows={rows.length > 0}
-        emptyMessage={t("inventory.medicines.empty")}
-        onRetry={medicines.reload}
-      >
-        <DataTable
-          columns={columns}
-          rows={rows}
-          getRowKey={(medicine) => medicine.id}
-          minWidth="min-w-[1000px]"
-          emptyMessage={t("inventory.medicines.empty")}
-          footer={
-            <Pagination
-              summary={`${from}–${to} · ${rows.length}`}
-              page={currentPage}
-              totalPages={totalPages}
-              onPageChange={setPage}
-            />
-          }
-        />
-      </ResourceState>
-
-      <AddMedicineModal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onSaved={medicines.reload}
-      />
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onClose={() => setPendingDelete(null)}
-        name={pendingDelete?.name ?? ""}
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          await remove(pendingDelete);
-        }}
-      />
+          <ConfirmDialog
+            open={pendingDelete !== null}
+            onClose={() => setPendingDelete(null)}
+            name={pendingDelete?.name ?? ""}
+            onConfirm={async () => {
+              if (!pendingDelete) return;
+              await remove(pendingDelete);
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -23,7 +23,7 @@ this table is the checklist.
 | 1 | 9 missing API client wrappers | Complete | 9 wrappers added; lint, tsc and build green; 0 backend routes without a wrapper |
 | 2 | Audit trail UI (3 endpoints) | Complete | List, detail, verify, rebuild wired; lint, tsc and build green |
 | 3 | Auth 2FA & own password (4 endpoints) | Complete | Enrol → verify → disable + profile password; lint, tsc and build green |
-| 4 | Catalogue management (14 endpoints) | Not started | All 14 endpoints reachable from UI |
+| 4 | Catalogue management (14 endpoints) | Complete | All 14 endpoints wired (edit/CURD/conversions); lint, tsc and build green |
 | 5 | Customers (4 endpoints) | Not started | Edit/detail/transactions + group edit |
 | 6 | Finance (9 endpoints) | Not started | Register/expense/income flows verified |
 | 7 | Prescriptions (7 endpoints) | Not started | Edit, history, attachments verified |
@@ -399,38 +399,74 @@ Files to add/edit:
 
 Steps:
 
-1. [ ] **Categories/Brands/Units edit**:
+1. [x] **Categories/Brands/Units edit**:
    - Add `Edit` item to existing `RowMenu` on each page next to Delete.
    - Reuse/extend the add modal to prefill existing values and submit the
      `update*` wrapper; enforce server validation errors.
    - Reload the list after save; keep Delete confirmation.
-2. [ ] **Medicine detail/edit**:
+2. [x] **Medicine detail/edit**:
    - Add row action “Edit” (and optional view) that fetches `getMedicine(id)`
      to populate the form (do not rely only on list fields if they omit
      detail fields).
    - Submit only changed fields via `updateMedicine` or full editable payload
      as the API expects (check schema).
    - Keep list reload/refresh after save.
-3. [ ] **Unit conversions**:
+3. [x] **Unit conversions**:
    - In the medicine detail/edit modal or a dedicated modal opened from the
      medicine row, show conversions via `listUnitConversions(medicineId)`.
    - Add form for `createUnitConversion` (from unit, to unit, factor per
      schema) and Delete confirmation for `deleteUnitConversion`.
    - Refresh conversions after mutation; handle empty state.
-4. [ ] **Medicine forms & Manufacturers**:
+4. [x] **Medicine forms & Manufacturers**:
    - Build a page/modal per entity using existing Categories page pattern:
      `list*`, create, edit, delete with `ConfirmDialog`.
    - Ensure they appear in the medicine add/edit dropdowns after refresh.
    - Add navigation entries if new pages are used; match backend permission
      dependency (likely catalogue/manage permission used by existing
      reference pages).
-5. [ ] Add i18n keys for edit titles, delete confirmations, unit conversion
+5. [x] Add i18n keys for edit titles, delete confirmations, unit conversion
       labels, empty/error states in both locales.
 
 **Acceptance:** all 14 endpoints called from a UI flow; category/brand/unit
 edit works from row action; medicine create/edit/delete still works; unit
 conversions can be added/listed/removed; medicine forms/manufacturers CRUD
 works.
+
+### Phase 4 completion evidence (recorded 31 December 2026)
+
+- Extended `AddCategoryModal`, `AddBrandModal` and `AddUnitModal` with edit
+  mode; each page's `RowMenu` now offers Edit next to Delete. Forms remount per
+  open/record, prefill the existing values, submit `update*`, keep server errors
+  visible inside the dialog, and reload the list on success.
+- Added `/inventory/medicine-forms` (`inventory.medicineForms.*`) and
+  `/inventory/manufacturers` (`inventory.manufacturers.*`) pages mirroring the
+  Categories/Brands pattern with list, search, create, edit, delete
+  confirmation and all loading/empty/error states. Both are children of
+  Inventory in `nav-data.ts`, gated by `inventory.manage_categories`.
+- Added `EditMedicineModal`: fetches the full record via `getMedicine(id)`,
+  populates every editable field (including purchase price, reorder level,
+  controlled/narcotic flags and active state) from the detail response, and
+  sends only changed fields through `updateMedicine(id, patch)`. The medicine
+  code is never editable; the list reloads after save.
+- Added `UnitConversionsModal` from the medicine row: lists
+  `listUnitConversions(medicineId)`, validates and adds via
+  `createUnitConversion`, removes with confirmation via
+  `deleteUnitConversion`, refreshes after every mutation, and shows an empty
+  state. Add/remove controls hide without `inventory.edit_medicine`.
+- Medicine actions mirror backend permissions: list gated by
+  `inventory.view_medicines`, add by `inventory.add_medicine`, edit by
+  `inventory.edit_medicine`, delete by `inventory.delete_medicine`. Category,
+  brand, unit, dosage-form and manufacturer pages show a permission-denied
+  state without `inventory.manage_categories` instead of a failed list.
+- Refactored `AddMedicineModal` to use a keyed inner form so reference lists
+  refetch on every open (new dosage forms/manufacturers appear) and failed
+  saves keep the dialog open.
+- Added 51 keys to both `en.json` and `bn.json` (edit titles, permission
+  states, dosage forms, manufacturers, medicine edit and unit conversions).
+- Verification: all 14 endpoint wrappers have UI call sites; `npm run lint`
+  passes, `npx tsc --noEmit` passes, `npm run build` passes (65 routes
+  including `/inventory/medicine-forms` and `/inventory/manufacturers`);
+  `en.json` and `bn.json` are in parity at 1,499 keys each.
 
 ---
 
@@ -926,20 +962,20 @@ is implemented and verified.
 - [x] `POST /staff/me/password`
 
 ### Phase 4 catalogue (14)
-- [ ] `PATCH /categories/{category_id}`
-- [ ] `PATCH /brands/{brand_id}`
-- [ ] `PATCH /units/{unit_id}`
-- [ ] `POST /medicine-forms`
-- [ ] `PATCH /medicine-forms/{form_id}`
-- [ ] `DELETE /medicine-forms/{form_id}`
-- [ ] `POST /manufacturers`
-- [ ] `PATCH /manufacturers/{manufacturer_id}`
-- [ ] `DELETE /manufacturers/{manufacturer_id}`
-- [ ] `GET /medicines/{medicine_id}`
-- [ ] `PATCH /medicines/{medicine_id}`
-- [ ] `GET /medicines/{medicine_id}/unit-conversions`
-- [ ] `POST /medicines/{medicine_id}/unit-conversions`
-- [ ] `DELETE /unit-conversions/{conversion_id}`
+- [x] `PATCH /categories/{category_id}`
+- [x] `PATCH /brands/{brand_id}`
+- [x] `PATCH /units/{unit_id}`
+- [x] `POST /medicine-forms`
+- [x] `PATCH /medicine-forms/{form_id}`
+- [x] `DELETE /medicine-forms/{form_id}`
+- [x] `POST /manufacturers`
+- [x] `PATCH /manufacturers/{manufacturer_id}`
+- [x] `DELETE /manufacturers/{manufacturer_id}`
+- [x] `GET /medicines/{medicine_id}`
+- [x] `PATCH /medicines/{medicine_id}`
+- [x] `GET /medicines/{medicine_id}/unit-conversions`
+- [x] `POST /medicines/{medicine_id}/unit-conversions`
+- [x] `DELETE /unit-conversions/{conversion_id}`
 
 ### Phase 5 customers (4)
 - [ ] `GET /customers/{customer_id}`

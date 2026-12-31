@@ -18,11 +18,11 @@
  * bound both to one column, which is how "generic" came to mean
  * "tablet" on one screen and "paracetamol" on another (F-29).
  *
- * The form **remounts** when the dialog opens, so a medicine added a
- * moment ago does not leave its name in the field.
+ * The form is a **separate component keyed by the dialog's open
+ * state**, so a fresh mount starts with empty fields.
  */
 
-import { useState } from "react";
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/inventory/modal";
 import { SelectField, TextField } from "@/components/inventory/modal-fields";
 import { useMessages } from "@/components/i18n/message-provider";
@@ -42,6 +42,10 @@ import {
   type Unit,
 } from "@/lib/api/catalogue";
 
+type MedicineFormHandle = {
+  save: () => Promise<void>;
+};
+
 type AddMedicineModalProps = {
   open: boolean;
   onClose: () => void;
@@ -55,8 +59,40 @@ export function AddMedicineModal({
   onSaved,
 }: AddMedicineModalProps) {
   const { t } = useMessages();
-  const { busy, error, run } = useAction();
   const { key } = useFormReset(open);
+  const editor = useRef<MedicineFormHandle>(null);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("inventory.medicines.modal.title")}
+      size="lg"
+      onSubmit={() => {
+        void editor.current?.save();
+        return false;
+      }}
+      submitLabel={t("common.save")}
+    >
+      <NewMedicineForm
+        key={key}
+        ref={editor}
+        onSaved={onSaved}
+        onClose={onClose}
+      />
+    </Modal>
+  );
+}
+
+const NewMedicineForm = forwardRef<
+  MedicineFormHandle,
+  {
+    onSaved?: () => void;
+    onClose: () => void;
+  }
+>(function NewMedicineForm({ onSaved, onClose }, ref) {
+  const { t } = useMessages();
+  const { busy, error, run } = useAction();
 
   const [name, setName] = useState("");
   const [genericName, setGenericName] = useState("");
@@ -81,6 +117,47 @@ export function AddMedicineModal({
     [],
   );
   const units = useResource<Unit[]>(() => listUnits(), []);
+
+  const categoryOptions = useMemo(
+    () =>
+      (categories.data ?? []).map((category) => ({
+        value: category.id,
+        label: category.name,
+      })),
+    [categories.data],
+  );
+  const brandOptions = useMemo(
+    () =>
+      (brands.data ?? []).map((brand) => ({
+        value: brand.id,
+        label: brand.name,
+      })),
+    [brands.data],
+  );
+  const formOptions = useMemo(
+    () =>
+      (forms.data ?? []).map((form) => ({
+        value: form.id,
+        label: form.name,
+      })),
+    [forms.data],
+  );
+  const manufacturerOptions = useMemo(
+    () =>
+      (manufacturers.data ?? []).map((manufacturer) => ({
+        value: manufacturer.id,
+        label: manufacturer.name,
+      })),
+    [manufacturers.data],
+  );
+  const unitOptions = useMemo(
+    () =>
+      (units.data ?? []).map((unit) => ({
+        value: unit.id,
+        label: unit.name,
+      })),
+    [units.data],
+  );
 
   async function save() {
     const failure = await run(() =>
@@ -107,165 +184,140 @@ export function AddMedicineModal({
     onClose();
   }
 
+  useImperativeHandle(ref, () => ({ save: () => save() }));
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t("inventory.medicines.modal.title")}
-      size="lg"
-      onSubmit={() => void save()}
-      submitLabel={t("common.save")}
-    >
-      <div key={key}>
-        <p className="mb-4 text-[12px] text-muted-foreground">
-          {t("inventory.medicines.modal.subtitle")}
-        </p>
+    <div>
+      <p className="mb-4 text-[12px] text-muted-foreground">
+        {t("inventory.medicines.modal.subtitle")}
+      </p>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("inventory.medicines.modal.name")}
-            placeholder={t("inventory.medicines.modal.name")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={200}
-            data-autofocus
-          />
-          <TextField
-            label={t("inventory.medicines.modal.generic")}
-            placeholder={t("inventory.medicines.modal.generic")}
-            value={genericName}
-            onChange={(event) => setGenericName(event.target.value)}
-            maxLength={200}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("inventory.medicines.modal.strength")}
-            placeholder={t("inventory.medicines.modal.strengthPlaceholder")}
-            value={strength}
-            onChange={(event) => setStrength(event.target.value)}
-            maxLength={64}
-          />
-          <SelectField
-            label={t("inventory.medicines.modal.form")}
-            placeholder={t("inventory.medicines.modal.form")}
-            value={formId}
-            onChange={(event) => setFormId(event.target.value)}
-            options={(forms.data ?? []).map((form) => ({
-              value: form.id,
-              label: form.name,
-            }))}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label={t("inventory.medicines.modal.category")}
-            placeholder={t("inventory.medicines.modal.category")}
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-            options={(categories.data ?? []).map((category) => ({
-              value: category.id,
-              label: category.name,
-            }))}
-          />
-          <SelectField
-            label={t("inventory.medicines.modal.brand")}
-            placeholder={t("inventory.medicines.modal.brand")}
-            value={brandId}
-            onChange={(event) => setBrandId(event.target.value)}
-            options={(brands.data ?? []).map((brand) => ({
-              value: brand.id,
-              label: brand.name,
-            }))}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label={t("inventory.medicines.modal.manufacturer")}
-            placeholder={t("inventory.medicines.modal.manufacturer")}
-            value={manufacturerId}
-            onChange={(event) => setManufacturerId(event.target.value)}
-            options={(manufacturers.data ?? []).map((manufacturer) => ({
-              value: manufacturer.id,
-              label: manufacturer.name,
-            }))}
-          />
-          <TextField
-            label={t("inventory.medicines.modal.packSize")}
-            placeholder="1"
-            value={packSize}
-            onChange={(event) => setPackSize(event.target.value)}
-            maxLength={32}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label={t("inventory.medicines.modal.baseUnit")}
-            placeholder={t("inventory.medicines.modal.baseUnit")}
-            value={baseUnitId}
-            onChange={(event) => setBaseUnitId(event.target.value)}
-            options={(units.data ?? []).map((unit) => ({
-              value: unit.id,
-              label: unit.name,
-            }))}
-          />
-          <SelectField
-            label={t("inventory.medicines.modal.saleUnit")}
-            placeholder={t("inventory.medicines.modal.saleUnit")}
-            value={saleUnitId}
-            onChange={(event) => setSaleUnitId(event.target.value)}
-            options={(units.data ?? []).map((unit) => ({
-              value: unit.id,
-              label: unit.name,
-            }))}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("inventory.medicines.modal.sellingPrice")}
-            type="number"
-            step="0.01"
-            placeholder="0.00"
-            value={sellingPrice}
-            onChange={(event) => setSellingPrice(event.target.value)}
-          />
-          <TextField
-            label={t("inventory.medicines.modal.mrp")}
-            type="number"
-            step="0.01"
-            placeholder="0.00"
-            value={mrp}
-            onChange={(event) => setMrp(event.target.value)}
-          />
-        </div>
-
-        <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-body">
-          <input
-            type="checkbox"
-            checked={requiresPrescription}
-            onChange={(event) => setRequiresPrescription(event.target.checked)}
-            className="size-4 cursor-pointer rounded-sm border border-line-strong bg-panel accent-brand-strong"
-          />
-          {t("inventory.medicines.modal.requiresPrescription")}
-        </label>
-
-        {error ? (
-          <p className="mt-3 text-[12px] text-negative" role="alert">
-            {error.message}
-          </p>
-        ) : null}
-
-        {busy ? (
-          <p className="mt-3 text-[12px] text-muted-foreground">
-            {t("common.loading")}
-          </p>
-        ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("inventory.medicines.modal.name")}
+          placeholder={t("inventory.medicines.modal.name")}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          maxLength={200}
+          data-autofocus
+        />
+        <TextField
+          label={t("inventory.medicines.modal.generic")}
+          placeholder={t("inventory.medicines.modal.generic")}
+          value={genericName}
+          onChange={(event) => setGenericName(event.target.value)}
+          maxLength={200}
+        />
       </div>
-    </Modal>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("inventory.medicines.modal.strength")}
+          placeholder={t("inventory.medicines.modal.strengthPlaceholder")}
+          value={strength}
+          onChange={(event) => setStrength(event.target.value)}
+          maxLength={64}
+        />
+        <SelectField
+          label={t("inventory.medicines.modal.form")}
+          placeholder={t("inventory.medicines.modal.form")}
+          value={formId}
+          onChange={(event) => setFormId(event.target.value)}
+          options={formOptions}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label={t("inventory.medicines.modal.category")}
+          placeholder={t("inventory.medicines.modal.category")}
+          value={categoryId}
+          onChange={(event) => setCategoryId(event.target.value)}
+          options={categoryOptions}
+        />
+        <SelectField
+          label={t("inventory.medicines.modal.brand")}
+          placeholder={t("inventory.medicines.modal.brand")}
+          value={brandId}
+          onChange={(event) => setBrandId(event.target.value)}
+          options={brandOptions}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label={t("inventory.medicines.modal.manufacturer")}
+          placeholder={t("inventory.medicines.modal.manufacturer")}
+          value={manufacturerId}
+          onChange={(event) => setManufacturerId(event.target.value)}
+          options={manufacturerOptions}
+        />
+        <TextField
+          label={t("inventory.medicines.modal.packSize")}
+          placeholder="1"
+          value={packSize}
+          onChange={(event) => setPackSize(event.target.value)}
+          maxLength={32}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <SelectField
+          label={t("inventory.medicines.modal.baseUnit")}
+          placeholder={t("inventory.medicines.modal.baseUnit")}
+          value={baseUnitId}
+          onChange={(event) => setBaseUnitId(event.target.value)}
+          options={unitOptions}
+        />
+        <SelectField
+          label={t("inventory.medicines.modal.saleUnit")}
+          placeholder={t("inventory.medicines.modal.saleUnit")}
+          value={saleUnitId}
+          onChange={(event) => setSaleUnitId(event.target.value)}
+          options={unitOptions}
+        />
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("inventory.medicines.modal.sellingPrice")}
+          type="number"
+          step="0.01"
+          placeholder="0.00"
+          value={sellingPrice}
+          onChange={(event) => setSellingPrice(event.target.value)}
+        />
+        <TextField
+          label={t("inventory.medicines.modal.mrp")}
+          type="number"
+          step="0.01"
+          placeholder="0.00"
+          value={mrp}
+          onChange={(event) => setMrp(event.target.value)}
+        />
+      </div>
+
+      <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-body">
+        <input
+          type="checkbox"
+          checked={requiresPrescription}
+          onChange={(event) => setRequiresPrescription(event.target.checked)}
+          className="size-4 cursor-pointer rounded-sm border border-line-strong bg-panel accent-brand-strong"
+        />
+        {t("inventory.medicines.modal.requiresPrescription")}
+      </label>
+
+      {error ? (
+        <p className="mt-3 text-[12px] text-negative" role="alert">
+          {error.message}
+        </p>
+      ) : null}
+
+      {busy ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : null}
+    </div>
   );
-}
+});
