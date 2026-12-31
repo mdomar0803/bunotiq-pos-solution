@@ -7,14 +7,14 @@
  * from the `customer` sequence, so the field is not in the form at all —
  * a client that could set a code could collide with another customer's.
  *
- * The group list comes from the API, so a group added on another screen
- * is selectable here without a code change.
+ * The group list comes from the API, so a group added or renamed on
+ * another screen is selectable here on the next open.
  *
- * The form **remounts** when the dialog opens, so a customer added a
- * moment ago does not leave their name in the field.
+ * The form is a **separate component keyed by the dialog's open state**,
+ * so a fresh mount starts from empty fields and refetches the groups.
  */
 
-import { useState } from "react";
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/inventory/modal";
 import {
   SelectField,
@@ -30,6 +30,10 @@ import {
   type CustomerGroup,
 } from "@/lib/api/customers";
 
+type CustomerFormHandle = {
+  save: () => Promise<void>;
+};
+
 type AddCustomerModalProps = {
   open: boolean;
   onClose: () => void;
@@ -43,8 +47,40 @@ export function AddCustomerModal({
   onSaved,
 }: AddCustomerModalProps) {
   const { t } = useMessages();
-  const { busy, error, run } = useAction();
   const { key } = useFormReset(open);
+  const editor = useRef<CustomerFormHandle>(null);
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={t("customers.modal.title")}
+      size="md"
+      onSubmit={() => {
+        void editor.current?.save();
+        return false;
+      }}
+      submitLabel={t("customers.modal.save")}
+    >
+      <CustomerFields
+        key={key}
+        ref={editor}
+        onSaved={onSaved}
+        onClose={onClose}
+      />
+    </Modal>
+  );
+}
+
+const CustomerFields = forwardRef<
+  CustomerFormHandle,
+  {
+    onSaved?: () => void;
+    onClose: () => void;
+  }
+>(function CustomerFields({ onSaved, onClose }, ref) {
+  const { t } = useMessages();
+  const { busy, error, run } = useAction();
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -55,6 +91,15 @@ export function AddCustomerModal({
   const groups = useResource<CustomerGroup[]>(
     () => listCustomerGroups(),
     [],
+  );
+
+  const groupOptions = useMemo(
+    () =>
+      (groups.data ?? []).map((group) => ({
+        value: group.id,
+        label: group.name,
+      })),
+    [groups.data],
   );
 
   async function save() {
@@ -74,78 +119,68 @@ export function AddCustomerModal({
     onClose();
   }
 
+  useImperativeHandle(ref, () => ({ save: () => save() }));
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={t("customers.modal.title")}
-      size="md"
-      onSubmit={() => void save()}
-      submitLabel={t("customers.modal.save")}
-    >
-      <div key={key}>
-        <p className="mb-4 text-[12px] text-muted-foreground">
-          {t("customers.modal.subtitle")}
-        </p>
+    <div>
+      <p className="mb-4 text-[12px] text-muted-foreground">
+        {t("customers.modal.subtitle")}
+      </p>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("customers.name")}
-            placeholder={t("customers.modal.namePlaceholder")}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            data-autofocus
-          />
-          <TextField
-            label={t("common.phone")}
-            placeholder={t("common.phone")}
-            value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-          />
-        </div>
-
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <TextField
-            label={t("common.email")}
-            type="email"
-            placeholder={t("common.email")}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <SelectField
-            label={t("customers.group")}
-            placeholder={t("customers.noGroup")}
-            value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
-            options={(groups.data ?? []).map((group) => ({
-              value: group.id,
-              label: group.name,
-            }))}
-          />
-        </div>
-
-        <div className="mt-4">
-          <TextAreaField
-            label={t("common.notes")}
-            placeholder={t("common.notes")}
-            rows={3}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </div>
-
-        {error ? (
-          <p className="mt-3 text-[12px] text-negative" role="alert">
-            {error.message}
-          </p>
-        ) : null}
-
-        {busy ? (
-          <p className="mt-3 text-[12px] text-muted-foreground">
-            {t("common.loading")}
-          </p>
-        ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("customers.name")}
+          placeholder={t("customers.modal.namePlaceholder")}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          data-autofocus
+        />
+        <TextField
+          label={t("common.phone")}
+          placeholder={t("common.phone")}
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+        />
       </div>
-    </Modal>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("common.email")}
+          type="email"
+          placeholder={t("common.email")}
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+        <SelectField
+          label={t("customers.group")}
+          placeholder={t("customers.noGroup")}
+          value={groupId}
+          onChange={(event) => setGroupId(event.target.value)}
+          options={groupOptions}
+        />
+      </div>
+
+      <div className="mt-4">
+        <TextAreaField
+          label={t("common.notes")}
+          placeholder={t("common.notes")}
+          rows={3}
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </div>
+
+      {error ? (
+        <p className="mt-3 text-[12px] text-negative" role="alert">
+          {error.message}
+        </p>
+      ) : null}
+
+      {busy ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : null}
+    </div>
   );
-}
+});

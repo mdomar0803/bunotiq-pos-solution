@@ -1497,5 +1497,16 @@
   "inventory.medicines.conversionsSaleUnit": "Sale unit",
   "inventory.medicines.conversionsAdd": "Add conversion",
   "inventory.medicines.conversionsInvalid": "Choose two different units and a positive whole-number factor.",
-  "inventory.medicines.conversionsRemoveTitle": "Remove unit conversion"
+  "inventory.medicines.conversionsRemoveTitle": "Remove unit conversion",
+  "customers.permission.title": "You cannot view customers",
+  "customers.permission.description": "Your role does not include permission to read customer records.",
+  "customers.detail.title": "Customer details",
+  "customers.detail.transactionsTitle": "Transaction history",
+  "customers.detail.transactionsPermission": "Your role does not include permission to view customer transactions.",
+  "customers.type.walk_in": "Walk-in",
+  "customers.type.patient": "Patient",
+  "customerGroups.permission.title": "You cannot view customer groups",
+  "customerGroups.permission.description": "Your role does not include permission to read customer groups.",
+  "customerGroups.modal.editTitle": "Edit customer group",
+  "customerGroups.modal.codeReadOnly": "The group code cannot be changed."
 }

@@ -16,6 +16,7 @@
 import { Percent, ShieldCheck, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { IconTile, type IconTone } from "@/components/inventory/icon-tile";
+import { RowMenu } from "@/components/inventory/row-menu";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { useMessages } from "@/components/i18n/message-provider";
 import { formatDiscountPercent, formatCurrency } from "@/lib/format";
@@ -23,8 +24,11 @@ import type { CustomerGroup } from "@/lib/api/customers";
 
 export function CustomerGroupCard({
   group,
+  onEdit,
 }: {
   group: CustomerGroup;
+  /** Provided when the caller may edit groups; renders the row menu. */
+  onEdit?: () => void;
 }) {
   const { t } = useMessages();
 
@@ -43,6 +47,12 @@ export function CustomerGroupCard({
         </div>
         {group.is_default ? (
           <StatusBadge tone="brand">{t("customerGroups.default")}</StatusBadge>
+        ) : null}
+        {onEdit ? (
+          <RowMenu
+            label={group.name}
+            actions={[{ label: t("common.edit"), onSelect: onEdit }]}
+          />
         ) : null}
       </div>
 

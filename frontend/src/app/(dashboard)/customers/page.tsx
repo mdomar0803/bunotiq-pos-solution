@@ -15,7 +15,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
@@ -23,11 +23,15 @@ import {
   DataTable,
   type TableColumn,
 } from "@/components/inventory/data-table";
+import { RowMenu } from "@/components/inventory/row-menu";
 import { StatusBadge, type StatusTone } from "@/components/inventory/status-badge";
 import { CustomerAvatar } from "@/components/customers/customer-avatar";
 import { AddCustomerModal } from "@/components/customers/add-customer-modal";
-import { ResourceState } from "@/components/ui/resource-state";
+import { CustomerDetailModal } from "@/components/customers/customer-detail-modal";
+import { SectionCard } from "@/components/dashboard/section-card";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   listCustomerGroups,
@@ -48,18 +52,33 @@ function toneForGroup(groupId: string | null): StatusTone {
 
 export default function CustomersPage() {
   const { t } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+
+  const canViewCustomers = can("customers.view_customers");
+  const canAddCustomer = can("customers.add_customer");
+  const canEditCustomer = can("customers.edit_customer");
+  const canViewTransactions = can("customers.view_transactions");
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
+    null,
+  );
 
-  const customers = useResource<Customer[]>(
-    () => listCustomers({ page_size: 100 }),
-    [],
+  const customers = useResource<Customer[] | null>(
+    () =>
+      canViewCustomers
+        ? listCustomers({ page_size: 100 })
+        : Promise.resolve(null),
+    [canViewCustomers],
   );
 
   const groups = useResource(
-    () => listCustomerGroups(),
-    [],
+    () =>
+      canViewCustomers
+        ? listCustomerGroups()
+        : Promise.resolve([]),
+    [canViewCustomers],
   );
 
   // The group's name comes from the API, so a rename on the server shows
@@ -156,6 +175,21 @@ export default function CustomersPage() {
         </StatusBadge>
       ),
     },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (customer) => (
+        <RowMenu
+          label={customer.name}
+          actions={[
+            {
+              label: canEditCustomer ? t("common.edit") : t("common.view"),
+              onSelect: () => setSelectedCustomerId(customer.id),
+            },
+          ]}
+        />
+      ),
+    },
   ];
 
   return (
@@ -164,44 +198,80 @@ export default function CustomersPage() {
         title={t("customers.title")}
         description={t("customers.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("customers.add")}
-          </ActionButton>
+          canAddCustomer ? (
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("customers.add")}
+            </ActionButton>
+          ) : undefined
         }
       />
 
-      <Toolbar>
-        <SearchField
-          placeholder={t("customers.searchPlaceholder")}
-          value={query}
-          onChange={setQuery}
-          ariaLabel={t("common.search")}
-        />
-      </Toolbar>
+      {sessionLoading ? (
+        <LoadingState />
+      ) : !canViewCustomers ? (
+        <SectionCard className="flex flex-col items-center gap-3 px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("customers.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("customers.permission.description")}
+          </p>
+        </SectionCard>
+      ) : (
+        <>
+          <Toolbar>
+            <SearchField
+              placeholder={t("customers.searchPlaceholder")}
+              value={query}
+              onChange={setQuery}
+              ariaLabel={t("common.search")}
+            />
+          </Toolbar>
 
-      <ResourceState
-        loading={customers.loading}
-        error={customers.error}
-        empty={rows.length === 0}
-        hasRows={rows.length > 0}
-        emptyMessage={t("customers.empty")}
-        onRetry={customers.reload}
-      >
-        <DataTable
-          columns={columns}
-          rows={rows}
-          getRowKey={(customer) => customer.id}
-          minWidth="min-w-[920px]"
-          emptyMessage={t("customers.empty")}
-        />
-      </ResourceState>
+          <ResourceState
+            loading={
+              customers.loading ||
+              (canViewCustomers &&
+                customers.data === null &&
+                !customers.error)
+            }
+            error={customers.error}
+            empty={rows.length === 0}
+            hasRows={rows.length > 0}
+            emptyMessage={t("customers.empty")}
+            onRetry={customers.reload}
+          >
+            <DataTable
+              columns={columns}
+              rows={rows}
+              getRowKey={(customer) => customer.id}
+              minWidth="min-w-[1000px]"
+              emptyMessage={t("customers.empty")}
+            />
+          </ResourceState>
 
-      <AddCustomerModal
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        onSaved={customers.reload}
-      />
+          <AddCustomerModal
+            open={addOpen}
+            onClose={() => setAddOpen(false)}
+            onSaved={customers.reload}
+          />
+
+          {selectedCustomerId ? (
+            <CustomerDetailModal
+              key={selectedCustomerId}
+              customerId={selectedCustomerId}
+              canEdit={canEditCustomer}
+              canViewTransactions={canViewTransactions}
+              onClose={() => setSelectedCustomerId(null)}
+              onSaved={customers.reload}
+            />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

@@ -1497,5 +1497,16 @@
   "inventory.medicines.conversionsSaleUnit": "বিক্রয় একক",
   "inventory.medicines.conversionsAdd": "রূপান্তর যোগ করুন",
   "inventory.medicines.conversionsInvalid": "দুটি ভিন্ন একক এবং ধনাত্মক পূর্ণসংখ্যার গুণক দিন।",
-  "inventory.medicines.conversionsRemoveTitle": "একক রূপান্তর সরান"
+  "inventory.medicines.conversionsRemoveTitle": "একক রূপান্তর সরান",
+  "customers.permission.title": "আপনি গ্রাহক দেখতে পারবেন না",
+  "customers.permission.description": "আপনার রোলে গ্রাহক রেকর্ড পড়ার অনুমতি নেই।",
+  "customers.detail.title": "গ্রাহকের বিবরণ",
+  "customers.detail.transactionsTitle": "লেনদেনের ইতিহাস",
+  "customers.detail.transactionsPermission": "আপনার রোলে গ্রাহকের লেনদেন দেখার অনুমতি নেই।",
+  "customers.type.walk_in": "চলতি গ্রাহক",
+  "customers.type.patient": "রোগী",
+  "customerGroups.permission.title": "আপনি গ্রাহক গ্রুপ দেখতে পারবেন না",
+  "customerGroups.permission.description": "আপনার রোলে গ্রাহক গ্রুপ পড়ার অনুমতি নেই।",
+  "customerGroups.modal.editTitle": "গ্রাহক গ্রুপ সম্পাদনা করুন",
+  "customerGroups.modal.codeReadOnly": "গ্রুপের কোড পরিবর্তন করা যায় না।"
 }

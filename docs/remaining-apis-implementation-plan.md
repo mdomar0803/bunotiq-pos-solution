@@ -24,7 +24,7 @@ this table is the checklist.
 | 2 | Audit trail UI (3 endpoints) | Complete | List, detail, verify, rebuild wired; lint, tsc and build green |
 | 3 | Auth 2FA & own password (4 endpoints) | Complete | Enrol → verify → disable + profile password; lint, tsc and build green |
 | 4 | Catalogue management (14 endpoints) | Complete | All 14 endpoints wired (edit/CURD/conversions); lint, tsc and build green |
-| 5 | Customers (4 endpoints) | Not started | Edit/detail/transactions + group edit |
+| 5 | Customers (4 endpoints) | Complete | Edit/detail/transactions + group edit; lint, tsc and build green |
 | 6 | Finance (9 endpoints) | Not started | Register/expense/income flows verified |
 | 7 | Prescriptions (7 endpoints) | Not started | Edit, history, attachments verified |
 | 8 | Purchasing (10 endpoints) | Not started | Supplier/PO/GRN/purchase/return verified |
@@ -491,27 +491,62 @@ Files to edit/add:
 
 Steps:
 
-1. [ ] Add customer row action “View/Edit”:
+1. [x] Add customer row action “View/Edit”:
    - On open, call `getCustomer(id)` to load full record.
    - Show profile details and editable fields (name, phone, email, group,
      notes, address fields as supported by schema).
    - Save via `updateCustomer(id, changedFields)`; refresh list on success.
-2. [ ] Add customer transaction history in the customer detail modal:
+2. [x] Add customer transaction history in the customer detail modal:
    - Call `listCustomerTransactions(id, query)` with pagination/filter gap as
      supported by wrapper.
    - Show empty state when no rows; keep page-level `/customers/transactions`
      unchanged.
-3. [ ] Customer groups edit:
+3. [x] Customer groups edit:
    - Add Edit action to group cards/rows.
    - Open modal prefilled with current group fields; submit
      `updateCustomerGroup(id, body)`.
    - Refresh groups after save; confirm delete behavior unchanged.
-4. [ ] Add i18n keys for customer edit/detail, transactions section, group
+4. [x] Add i18n keys for customer edit/detail, transactions section, group
       edit.
 
 **Acceptance:** customer update persists and list reflects it; per-customer
 transactions load; customer group edit updates group name/discount fields and
 reflects in customer form.
+
+### Phase 5 completion evidence (recorded 31 December 2026)
+
+- Added `CustomerDetailModal` opened from the customers table row menu
+  (“Edit” with `customers.edit_customer`, otherwise “View”): it fetches the
+  full record via `getCustomer(id)` (using `useDetail`), shows the derived
+  balance/purchases summary, status and every editable field from the schema
+  (`name`, `customer_type`, group, `phone`, `email`, `address`, `gender`,
+  `credit_limit`, `notes`, `is_active`), and submits only changed fields through
+  `updateCustomer(id, patch)` then reloads the list.
+- Added a transaction history section inside the customer detail modal using
+  `listCustomerTransactions(customerId, { page, page_size: 10 })` with
+  previous/next paging, server-string currency formatting, loading/empty/error
+  states. When the caller lacks `customers.view_transactions`, the section
+  renders a clear permission notice instead of calling the endpoint. The
+  page-level `/customers/transactions` screen is unchanged.
+- Extended `AddGroupModal` with edit mode: code is read-only on edit (the PATCH
+  schema has no code), name/discount/max discount/credit limit prefill the
+  current group, save calls `updateCustomerGroup(id, body)`, errors stay in the
+  dialog and the groups list reloads. `CustomerGroupCard` now renders a row
+  menu with Edit when the caller has `customers.manage_groups`.
+- Mirrored backend permissions in the UI: customer list requires
+  `customers.view_customers`, add button requires `customers.add_customer`,
+  edit/save requires `customers.edit_customer`, group read requires
+  `customers.view_customers` and create/edit requires
+  `customers.manage_groups`; direct visits without read permission show a
+  permission-denied state.
+- Refactored `AddCustomerModal` into a keyed inner form so it refetches groups
+  and resets on every open and keeps failed saves visible; corrected customer
+  type vocabulary keys to the backend values (`walk_in`, `customer`,
+  `patient`).
+- Added 11 keys to both `en.json` and `bn.json`.
+- Verification: all 4 endpoint wrappers have UI call sites; `npm run lint`
+  passes, `npx tsc --noEmit` passes, `npm run build` passes (65 routes);
+  `en.json` and `bn.json` are in parity at 1,510 keys each.
 
 ---
 
@@ -978,10 +1013,10 @@ is implemented and verified.
 - [x] `DELETE /unit-conversions/{conversion_id}`
 
 ### Phase 5 customers (4)
-- [ ] `GET /customers/{customer_id}`
-- [ ] `PATCH /customers/{customer_id}`
-- [ ] `GET /customers/{customer_id}/transactions`
-- [ ] `PATCH /customer-groups/{group_id}`
+- [x] `GET /customers/{customer_id}`
+- [x] `PATCH /customers/{customer_id}`
+- [x] `GET /customers/{customer_id}/transactions`
+- [x] `PATCH /customer-groups/{group_id}`
 
 ### Phase 6 finance (9)
 - [ ] `POST /cash-registers`
