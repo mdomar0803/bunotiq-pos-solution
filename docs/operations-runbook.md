@@ -3,10 +3,8 @@
 **For:** the person who looks after the shop computer. The owner, the
 manager, or the technician.
 
-**For the current online-only repository.** There are no Docker,
-`backend/docker/` or `infra/` files in this tree. Run the backend and
-frontend directly on the shop computer as described in
-`docs/installation-guide.md`.
+**For the current online-only repository.** Run the backend and frontend
+directly on the shop computer as described in `docs/installation-guide.md`.
 
 **Contents:** §1 daily shape · §2 backups · §3 restore drill · §4 upgrades ·
 §5 rollback · §6 incidents · §7 routine checks · §8 commands and paths
@@ -158,7 +156,7 @@ python -m app.cli check-schema
 curl http://127.0.0.1:8000/api/v1/readiness
 ```
 
-Then sign in and ring up one test sale, print it and void it. The current
+Then sign in and ring up one sale, print it and void it. The current
 migration head is `0020_remove_offline`.
 
 ---
@@ -189,8 +187,7 @@ python -m app.cli restore --generation <file> --confirm "restore the live databa
 ```
 
 Stop the API first so nothing writes while restoring. Restore only from a
-generation that passed `verify-backup`. A legacy database revision can be
-removed by `0020_remove_offline` on upgrade.
+generation that passed `verify-backup`.
 
 ---
 
@@ -215,8 +212,8 @@ Check the local PostgreSQL service and its log. Common causes:
 | `no space left on device` | Disk is full — see §6.5 |
 | `database system is starting up` | Wait a few seconds |
 
-There is **no offline mode**: while the database/API is down the till cannot
-take sales. Switch to paper and reconcile later.
+While the database/API is down the till cannot take sales. Switch to paper
+and reconcile later.
 
 ### 6.3 A terminal cannot reach the API
 

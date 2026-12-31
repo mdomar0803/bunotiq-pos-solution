@@ -19,7 +19,7 @@
  * pharmacy, so the screen does not ship a default rate: the list is
  * whatever the shop has configured, and an empty list means the shop
  * has configured nothing — which resolves every sale to zero tax, a
- * valid and tested configuration.
+ * valid configuration.
  */
 
 import { del, get, patch, post } from "@/lib/api/client";

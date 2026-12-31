@@ -6,10 +6,8 @@ Every column of every table: its type, whether it is nullable, the
 constraints it carries, the stable codes it accepts, and what it is for.
 
 **Status:** current online-only schema, with the implementation state
-recorded per group in §1.1. The migration head is `0020_remove_offline`,
-which removes the offline sync/device tables, offline columns and
-`sync.*`/`devices.*` permissions. Quantities are `INTEGER` (migration
-`0019_integer_quantities`).
+recorded per group in §1.1. The migration head is `0020_remove_offline`.
+Quantities are `INTEGER` (migration `0019_integer_quantities`).
 
 **Source of truth:** `docs/database-planning.md` §3. This file is
 **hand-maintained** — the generator it once described is not in the
@@ -21,7 +19,7 @@ database whenever the schema changes. The visual companion is
 
 ## 1. Contents
 
-**68 tables · 935 columns · 162 foreign keys** in 11 groups (online-only; offline tables removed by `0020_remove_offline`).
+**68 tables · 935 columns · 162 foreign keys** in 11 groups.
 
 ### 1.1 What is built
 
@@ -44,9 +42,8 @@ built each group.
 | Audit | 4 | **4** | `0002`, `0004`, `0008`, `0011` |
 | **Total** | **68** | **68** | head `0020_remove_offline` |
 
-`devices`, `sync_operations`, `sync_cursors` and `device_data_scopes` were
-removed by migration `0020_remove_offline`. `audit_chain_state` (internal
-hash-chain anchor) and `alembic_version` remain outside this domain count.
+`audit_chain_state` (internal hash-chain anchor) and `alembic_version` remain
+outside this domain count.
 
 ### 1.2 Groups
 
@@ -203,7 +200,7 @@ Single-row table for business identity, currency, timezone and invoice format.
 | `rounding_rule` | `VARCHAR(20)` | No | NOT NULL · DEFAULT 'nearest_0.01' |  | Applied once, after invoice discount |
 | `rounding_amount` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Difference created by rounding, recorded per sale |
 | `default_credit_limit` | `NUMERIC(14,2)` | No | NOT NULL · DEFAULT 0 |  | Fallback per-customer credit ceiling |
-| `allow_negative_stock` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Stays false. DEC-1 chose bounded allowance, which prevents overselling without ever permitting negative stock |
+| `allow_negative_stock` | `BOOLEAN` | No | NOT NULL · DEFAULT false |  | Stays false. The database CHECK prevents overselling without ever permitting negative stock |
 | `receipt_footer` | `TEXT` | Yes | NULLABLE |  | Free-text footer line on receipts |
 | `receipt_terms` | `TEXT` | Yes | NULLABLE |  | Return / exchange terms printed on receipts |
 | `paper_size` | `VARCHAR(16)` | No | NOT NULL · DEFAULT 'thermal-80' · CHECK | `thermal-80` · `thermal-58` · `a4` · `letter` | The paper the receipt prints on. The CHECK means a bad value cannot be written by a migration, a console, or a hand-edited row |
@@ -552,7 +549,7 @@ The canonical permission catalogue. Seeded from `backend/app/core/permissions.py
 
 - ← `role_permissions`.`permission_id` references this table
 
-**Notes:** The catalogue is **63 permissions in 13 groups**: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and help 1. The `sync.*` and `devices.*` keys were removed by migration `0020_remove_offline`. The canonical catalogue is `backend/app/core/permissions.py`; the seed validates every key against it and the Administrator role is seeded with every permission.
+**Notes:** The catalogue is **63 permissions in 13 groups**: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and help 1. The canonical catalogue is `backend/app/core/permissions.py`; the seed validates every key against it and the Administrator role is seeded with every permission.
 
 ---
 
@@ -2729,7 +2726,7 @@ Per-recipient delivery state.
 
 ## 13. Audit
 
-The append-only audit trail, security events and prescription attachment metadata. The offline device and sync tables were removed by migration `0020_remove_offline`.
+The append-only audit trail, security events and prescription attachment metadata.
 
 Append-only audit trail. Written for every financial, stock, prescription and permission action.
 

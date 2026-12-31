@@ -241,7 +241,7 @@ async def _price_items(
     the `purchase` rule resolves to.
 
     The `tax_rules` table is empty (DEC-7), so the resolved tax is zero —
-    a valid tested configuration, not an error state.
+    a valid configuration, not an error state.
     """
     priced: list[dict[str, Any]] = []
 

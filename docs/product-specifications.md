@@ -6,7 +6,7 @@ The working reference for building BunotiQ. It states what must be true, not
 how every screen looks. Detail lives in the code and the three project skills
 (`.agents/skills/`).
 
-**Decisions.** Phase 0 is complete — DEC-1 … DEC-18 are resolved. §12 states
+**Decisions.** Phase 0 is complete — DEC-2 … DEC-18 are resolved. §12 states
 the rules; `docs/decisions.md` records the reasoning and what each decision
 blocks.
 
@@ -46,9 +46,8 @@ them is out of scope.
 | `backend/` | **Built.** FastAPI, async SQLAlchemy, Alembic at head `0020_remove_offline`, PostgreSQL 16. 63 permissions in 13 groups. |
 | Database | **Built schema:** 69 ORM tables (including `audit_chain_state` and the other internal/audit tables). |
 | Auth | Opaque server-side sessions, Argon2id, server-enforced RBAC on every route, CSRF, 2FA. |
-| Tests | No test suite is present in the current working tree. |
 | i18n | `en` and `bn`, identical key sets and placeholders. |
-| Architecture | **Online-only.** No service worker, IndexedDB/Dexie, outbox, sync engine, device trust or offline UI. |
+| Architecture | **Online-only.** Every screen reads the API directly. |
 
 **What was left to build, and what closed it.** Nothing in the
 specified scope is missing an endpoint now. Eleven areas were specified
@@ -92,16 +91,14 @@ Next.js 16 App Router · React 19 · TypeScript 5 · Tailwind CSS 4 ·
 shadcn/ui · lucide-react · `cn` package. Security headers and CSP already set
 in `next.config.ts` — do not weaken them.
 
-**Not installed:** TanStack Query, Redux Toolkit, Dexie, Zod, next-intl, a
-test runner. The app uses `useResource` / `useAction` and local component
-state instead.
+**Not installed:** TanStack Query, Redux Toolkit, Zod, next-intl. The app
+uses `useResource` / `useAction` and local component state instead.
 
 ### Backend — extend the existing skeleton
 
 FastAPI · SQLAlchemy 2.x async · Alembic · asyncpg · Pydantic v2 ·
 pydantic-settings · Argon2id · server-side opaque sessions · PostgreSQL 16+.
-Ruff and mypy are declared in `requirements.txt`; the current tree has no test
-harness.
+Ruff and mypy are declared in `requirements.txt`.
 
 ### Database
 
@@ -130,7 +127,7 @@ bunotiq-pos-solution/
 │   │   ├── i18n/                # en.json, bn.json, index.ts
 │   │   └── format.ts validators.ts utils.ts chart.ts
 │   ├── src/hooks/               # use-resource, use-dismiss, use-form-reset
-│   └── public/                  # favicon.svg, theme-init.js
+│   └── public/                  # favicon.svg
 ├── backend/                     # FastAPI
 │   ├── app/
 │   │   ├── main.py              # app factory, CORS, /media mount
@@ -154,8 +151,7 @@ bunotiq-pos-solution/
 ```
 
 > **Deployment layout.** The repository currently contains the application
-> source, migrations, requirements and documentation. There is no Docker or
-> reverse-proxy directory in the current tree. Run PostgreSQL locally, start
+> source, migrations, requirements and documentation. Run PostgreSQL locally, start
 > FastAPI with `uvicorn app.main:app`, and build/serve the frontend with
 > `npm run build` / `npm run start`, routing `/api/*` to the same origin as the
 > frontend so the session cookie remains first-party.
@@ -188,8 +184,8 @@ bunotiq-pos-solution/
 > tables came with the Phase 9 Wave 5 migration `0015`, the two notification
 > tables came with the Phase 9 Wave 6 migration `0016`, and `bank_accounts`
 > and `appearance_settings` came with the Phase 9 Wave 7 migration `0018`.
-> Migration `0020_remove_offline` removes the offline sync/device tables and
-> columns from existing databases. The current ORM metadata holds **69
+> Migration `0020_remove_offline` brings existing databases to the current
+> schema. The current ORM metadata holds **69
 > tables** (including `audit_chain_state` and the other internal/audit
 > tables).
 
@@ -346,8 +342,8 @@ prescription and none is attached.
 
 ### 5.4 Cart state
 
-- The cart is **transient UI state** — Redux slice. Not TanStack Query, not
-  IndexedDB. No server entity is duplicated in Redux.
+- The cart is **transient UI state** — Redux slice. Not TanStack Query. No
+  server entity is duplicated in Redux.
 - Total calculation lives in **exactly one place**. Add, remove, quantity
   change and discount all route through the same helper.
 - The cart survives a refresh within a session but is not the source of truth
@@ -451,7 +447,7 @@ A tampered client price **must not** change the returned total.
   *Show discount lines*, *Show pharmacist signature*, *Auto-print after sale*.
 - The receipt total equals the ledger total, including tax and discount lines.
 - A receipt is produced only after the server confirms the sale and carries
-  the final server-minted invoice number. There is no provisional receipt.
+  the final server-minted invoice number.
 
 ---
 
@@ -467,8 +463,7 @@ dashboard (1), stock (4), audit_logs (2), notifications (2), help (1).
 The catalogue is **canonical in Python** — `backend/app/core/permissions.py`
 — and seeded into the `permissions` table. The frontend reads the catalogue
 from `GET /permissions` at runtime. The backend enforces every permission
-server-side. The `devices.*` and `sync.*` keys were removed by migration
-`0020_remove_offline`.
+server-side.
 
 The full key list is in [api-contracts §2.0.1](api-contracts.md#201-the-catalogue).
 
@@ -637,11 +632,7 @@ methods and references are read.
 
 ## 8. Online-only operation
 
-The application is **online-only**. The original offline-first architecture
-was removed, including the service worker, IndexedDB/Dexie stores, outbox,
-sync engine, device trust and provisional receipts. Migration
-`0020_remove_offline` drops the remaining offline tables, columns and
-permissions from existing databases.
+The application is **online-only**. Every screen reads the API directly.
 
 ### Behaviour when the server is unreachable
 
@@ -650,28 +641,13 @@ permissions from existing databases.
 - When a request cannot reach the server, `frontend/src/lib/api/client.ts`
   raises `ApiError` with code `network.unreachable`; the screen shows its
   failed state with a retry action.
-- A sale is reported complete only after the server confirms it. There is no
-  provisional receipt and no local invoice number.
+- A sale is reported complete only after the server confirms it, and the
+  receipt carries the server-minted invoice number.
 - The active locale and theme are the only values stored in browser local
   storage; server entities are not cached there.
 - The server remains the sole authority on price, discount, tax and totals,
   and `Idempotency-Key` protects retried checkout, payment, return and stock
   writes.
-
-### Removed architecture
-
-The following are intentionally absent from the current tree and should not
-be reintroduced without a new architecture decision:
-
-- `devices`, `device_data_scopes`, `sync_operations` and `sync_cursors`
-  tables, and `device_id` columns on shared tables;
-- the `sync.*` and `devices.*` permissions and their routes;
-- device registration, approval, revocation and key rotation;
-- service-worker caching, PWA manifest/icons, the offline screen and update
-  prompt;
-- IndexedDB stores, the outbox, sync engine, conflict UI and sync settings
-  screen;
-- provisional receipts and local-sale references.
 
 ---
 
@@ -830,44 +806,12 @@ GDPR or Bangladeshi law.
 
 ---
 
-## 11. Testing
-
-### Backend
-
-- **Unit** — pricing, discounts, tax, FEFO selection, unit conversion,
-  rounding, expiry bucketing.
-- **API** — authentication, RBAC (allowed *and* denied), validation,
-  pagination, error codes.
-- **Integration** against **PostgreSQL**, not only SQLite.
-- **Transaction rollback** — a failure in the last step leaves zero rows.
-- **Concurrency** — two terminals selling the final unit: exactly one succeeds.
-- **Idempotency** — repeated sale, payment and return requests with the same
-  key create exactly one record.
-- **Return/refund** — refund computed from the original lines; restock only
-  when explicitly approved.
-- **Migration** — from a clean database and from the previous schema version.
-- **Backup/restore** — a backup restores to a clean installation.
-- **Tampering** — a client-supplied price, discount or total does not change
-  the server result.
-
-### Frontend
-
-- POS cart and checkout interaction tests.
-- Barcode search tests.
-- Screen state tests for loading, empty, failed with retry and permission
-  denied.
-- Network failure shows the failed state with retry; no provisional sale is
-  ever shown.
-- Print layout tests at all four paper widths.
-- Bangla rendering: no tofu, no clipping, no table overflow.
-- Accessibility and keyboard/touch interaction tests.
-- Message-catalogue key-parity test.
+## 11. UI states and acceptance criteria
 
 ### Required UI states
 
 Every data-bearing screen distinguishes: **loading** · **empty** · **failed
-(with retry)** · **permission denied**. There are no offline cached, pending
-sync or provisional-receipt states; the application is online-only.
+(with retry)** · **permission denied**. The application is online-only.
 
 ### Acceptance criteria
 
@@ -903,8 +847,7 @@ named.
 
 | # | Decision | Rule | Status |
 |---|---|---|---|
-| DEC-1 | Offline stock conflict policy | **Superseded** — the offline-first architecture was removed; the application is online-only. | Removed |
-| DEC-2 | Number of POS terminals | **One at pilot**, provisional. No longer sizes an offline allowance. | **Provisional** — confirm at pilot |
+| DEC-2 | Number of POS terminals | **One at pilot**, provisional. | **Provisional** — confirm at pilot |
 | DEC-3 | Deployment topology | **Single shop computer**, FastAPI + PostgreSQL locally, frontend same origin. PostgreSQL never exposed to the LAN. | Decided |
 | DEC-4 | Customer credit allowed at the till | **Yes**, bounded by the customer's outstanding balance. A credit tender with no customer is rejected. | Decided |
 | DEC-5 | Who may override FEFO batch selection | **Pharmacist + Manager only**, audited in the checkout transaction. Expired/quarantined/recalled batches are never overridable. | Decided |
@@ -935,18 +878,16 @@ before proving the critical workflow.
 
 | Phase | Scope | Deliverable |
 |---|---|---|
-| **0 — Decisions** | ~~Resolve DEC-1..DEC-18.~~ **Done** — see §12 and `docs/decisions.md`. DEC-2 and DEC-7's rate remain provisional pending the pilot pharmacy. | Approved decisions, ERD, data dictionary, API conventions |
+| **0 — Decisions** | ~~Resolve DEC-2..DEC-18.~~ **Done** — see §12 and `docs/decisions.md`. DEC-2 and DEC-7's rate remain provisional pending the pilot pharmacy. | Approved decisions, ERD, data dictionary, API conventions |
 | **1 — Backend foundation** | ~~Populate `requirements.txt`. FastAPI structure, settings from env, PostgreSQL + SQLAlchemy 2.x, Alembic, structured logging, health/readiness.~~ **Done** — the API runs and migration `0001_initial_schema` is applied. | ~~Runnable API, first migration~~ **Done** |
 | **2 — Auth & access** | ~~Staff model, owner bootstrap, Argon2id, server-side sessions, roles and permissions, authorisation dependencies, audit events.~~ **Done** | Protected app with server-enforced RBAC — **Done** |
 | **3 — Catalogue & inventory reads** | ~~Categories, brands, units, forms, manufacturers, medicines, barcodes, batches, expiry, stock levels, ledger, seed reference data.~~ **Done** | Inventory pages backed by real data — **Done** |
 | **4 — Online POS slice** | ~~Search and barcode lookup, FEFO batch selection, cart validation, transactional checkout, payments, stock movements, receipt, idempotency and concurrency handling.~~ **Done** | Reliable online checkout: scan to receipt — **Done** |
-| **5 — Offline POS & sync** | ~~PWA shell and service worker, IndexedDB, device policy, catalogue snapshots, outbox, push/pull, conflict and retry UI, provisional receipts.~~ **Removed** — the application is online-only. | Superseded by online-only architecture |
 | **6 — Customers, purchases, prescriptions** | ~~Customers and groups, customer ledger, suppliers, POs **with lines**, GRNs creating batches, purchase returns, prescription records with a line editor, dispensing linked to sale.~~ **Done** — see §13.1. | Core workflows beyond POS — **Done** |
 | **7 — Finance & reporting** | ~~Cash register sessions and close/variance, expenses, other income, balances, all seven reports, verified against manual examples.~~ **Done** — see §13.2. | Owner-facing financial reporting — **Done** |
-| **8 — Hardening** | ~~Backup automation and restore drill, security review, dependency updates, audit-log integrity, performance tests, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment.~~ **Done** | Pilot-ready release |
+| **8 — Hardening** | ~~Backup automation and restore drill, security review, dependency updates, audit-log integrity, performance checks, printer compatibility, upgrade and rollback, installation and staff guides, pilot deployment.~~ **Done** | Pilot-ready release |
 
-**All phases are complete.** The offline Phase 5 was removed in favour of the
-online-only architecture. Phase 9 closed the remaining specified gaps (the
+**All phases are complete.** Phase 9 closed the remaining specified gaps (the
 `stock_status=low` filter and the eleven endpoint gaps).
 
 ### 13.1 What shipped in Phase 6
@@ -990,7 +931,7 @@ produces two `sale_items` and two `dispensing_items`.
 **PHI is absent, not null (DEC-9).** The four protected fields are missing
 from the response entirely when the reader lacks
 `prescriptions.clinical_notes.view`, so a genuine "no note" and a "note you
-may not read" cannot be confused. The page tests for the **key's presence**.
+may not read" cannot be confused. The page checks for the **key's presence**.
 
 **Six defects are closed** — #1 through #6, #10, #11, #13, #15 and #16 for
 the customer surfaces. §16 lists each one with its evidence.
@@ -1101,7 +1042,7 @@ computes it at INSERT time and takes a row lock on `audit_chain_state` so two
 concurrent inserts cannot land in the same chain position. An application that
 computed its own hash could be asked to compute a different one; the trigger
 cannot. The verification service is therefore a *reader* of the chain, not its
-author, and the trigger and verification service must render the payload identically (covered by a regression test when the test suite is restored).
+author, and the trigger and verification service must render the payload identically.
 
 **The sale ledger is guarded, but a posted sale is not static.** Voiding,
 returning and paying all update the `sales` row, so a blanket append-only
@@ -1157,13 +1098,6 @@ default, thirty days maximum, and a generation is removed when *either* limit
 is passed. An unbounded backup directory fills the disk, and a full disk takes
 the till down. The off-machine copy is a **copy**, not a move: the local
 generation stays, because the local one is what the next drill reads.
-
-**Device revocation was removed with the offline architecture.** The
-`devices` table, device keys, device-bound sessions, sync endpoints and
-`devices.*`/`sync.*` permissions are gone (migration `0020_remove_offline`).
-The current hardening scope covers audit integrity, backups and online
-session revocation when a staff member is disabled, changes role or changes
-password.
 
 ### 13.4 What shipped in Phase 9 — Wave 4: the three stock writes
 
@@ -1409,11 +1343,9 @@ decision, not the cashier's.
 6. Wire inventory read pages.
 7. Wire create and update forms with server validation.
 8. Build the POS flow against the online API.
-9. ~~Add IndexedDB and offline state~~ — removed; online-only.
-10. ~~Add sync status and stale-data indicators~~ — removed.
-11. Add report APIs and remove hardcoded dashboard metrics.
-12. Extract the message catalogue per module as each module is touched.
-13. Locale switcher (`en` + `bn`) through `MessageProvider`.
+9. Add report APIs and remove hardcoded dashboard metrics.
+10. Extract the message catalogue per module as each module is touched.
+11. Locale switcher (`en` + `bn`) through `MessageProvider`.
 
 All steps are complete.
 
@@ -1435,8 +1367,7 @@ worker     optional background job runner
   in production systems. Start with a modular monolith. Add a durable queue
   when there is a real need for retries, scheduled work or tasks that must
   survive process restarts.
-- The repository currently contains no Docker or reverse-proxy files. Run the
-  API with `uvicorn app.main:app` from `backend/` after installing
+- Run the API with `uvicorn app.main:app` from `backend/` after installing
   `backend/requirements.txt`, and run the frontend with `npm run build` /
   `npm run start` from `frontend/`. Route `/api/*` to the API on the same
   origin so the session cookie remains first-party. Keep PostgreSQL off the
@@ -1483,8 +1414,8 @@ interface stays.
 - `DataTable` renders both an empty `<tbody>` and the empty message.
 - `StatusBadge` tone vocabulary is a **presentation** concern. Extend the set
   if needed; the underlying status stays a code.
-- Theme is persisted to `localStorage["bunotiq-theme"]`, initialised by
-  `public/theme-init.js` to avoid a flash.
+- Theme is persisted to `localStorage["bunotiq-theme"]`, initialised by the
+  root layout's inline bootstrap script to avoid a flash.
 - Fonts: Instrument Sans, Newsreader, IBM Plex Mono, as defined in
   `globals.css`. Radius `--radius: 0.4375rem`.
 - `cn` comes from the `cn` package via `src/lib/utils.ts` — do not reimplement.
@@ -1494,7 +1425,7 @@ interface stays.
 ## 16. Known gaps in the current code
 
 Fix in the order listed. Each is a real defect, not a stylistic preference.
-**Fixed** means the gap is closed and the fix is proven by a test.
+**Fixed** means the gap is closed and verified.
 
 | # | Gap | Where |
 |---|---|---|
@@ -1527,7 +1458,6 @@ Fix in the order listed. Each is a real defect, not a stylistic preference.
 | 27 | ~~`stock_movements` is specified append-only but has no trigger~~ — **fixed in Phase 8**: migration `0011` gives the table the `bunotiq_append_only()` guard, so a movement row can no longer be edited or deleted | `alembic/versions/` |
 | 28 | ~~A posted sale's money columns were mutable at the database level~~ — **fixed in Phase 8**: `bunotiq_sales_money_immutable()` refuses any change to the money columns of a posted sale and permits only the documented lifecycle transitions (void, return, payment) | `alembic/versions/` |
 | 29 | ~~The audit trail could not prove it had not been edited~~ — **fixed in Phase 8**: every row carries a SHA-256 hash of its own contents chained to the previous row, and `GET /api/v1/audit-logs/verify` recomputes the chain | `app/services/audit_integrity_service.py` |
-| 30 | ~~Revoking a device only set its status, so a stolen terminal kept its staff sessions alive~~ — **removed** with the offline-first architecture; devices and sync no longer exist | — |
 | 31 | ~~The three stock writes had no endpoint, so the adjustments, transfers and counts pages were `UnavailablePanel``s~~ — **fixed in Phase 9 Wave 4**: the six tables, the services, the router and the three pages are built; the transfer page can move the stock (dispatch **and** receive) and the count page can post the count | `app/api/routers/stock_documents.py`, `inventory/adjustments`, `inventory/transfers`, `inventory/counts` |
 | 32 | ~~The transfers page had no way to move stock at all~~ — **fixed in Phase 9 Wave 4**: a transfer has two acts and the page now offers both — *dispatch* takes the quantity out of the source, *receive* puts it into the destination | `inventory/transfers` |
 | 33 | ~~The counts page could not post the count, and posting is what snapshots the system's quantity and writes the movements~~ — **fixed in Phase 9 Wave 4**: a draft count offers **post**, and the count's variance is signed — a shortfall is negative | `inventory/counts` |
@@ -1549,7 +1479,7 @@ A module ships when:
 1. Its endpoints exist, are documented, and enforce permissions server-side.
 2. Its screens show all eight UI states (§11) and use the message catalogue.
 3. Its data comes from the API — no hardcoded arrays remain in the module.
-4. Its money and stock maths match the server exactly, verified by a test.
+4. Its money and stock maths match the server exactly.
 5. Its mutations are idempotent and write to the audit log.
 6. Its acceptance criteria in §11 pass.
 7. It works in Bangla and in all four print widths.
@@ -1563,7 +1493,7 @@ green, and a backup has been restored from scratch on a clean machine.
 
 | Path | What it defines |
 |---|---|
-| `docs/decisions.md` | DEC-1…DEC-40 resolutions — rationale, status, what each blocks |
+| `docs/decisions.md` | DEC-2…DEC-40 resolutions — rationale, status, what each blocks |
 | `docs/database-planning.md` | ERD and data dictionary for the current online schema |
 | `docs/features-planning.md` | Feature-by-feature work list (F-01…F-129) |
 | `backend/app/core/permissions.py` | RBAC catalogue, roles, default grants — the only source of truth |

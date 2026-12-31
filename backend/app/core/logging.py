@@ -1,9 +1,8 @@
 """Structured logging with correlation IDs.
 
 Every log line is a key/value record, not a formatted sentence, so that the
-container's log collector can index it. `LOG_JSON=true` emits one JSON object
-per line; `LOG_JSON=false` emits a readable console line for a developer's
-terminal.
+log collector can index it. `LOG_JSON=true` emits one JSON object per line;
+`LOG_JSON=false` emits a readable console line for a developer's terminal.
 
 The correlation ID is the spine of the log. It arrives in the
 `X-Correlation-ID` request header, is echoed back on the response, and is
@@ -250,7 +249,7 @@ def configure_logging() -> None:
     root.handlers = [handler]
     root.setLevel(level)
 
-    # uvicorn's own access log is disabled in the container (`--no-access-log`).
+    # uvicorn's own access log is disabled at startup.
     # The application logs requests itself, with the correlation ID attached.
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         logger = logging.getLogger(name)

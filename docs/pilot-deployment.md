@@ -3,8 +3,7 @@
 **For:** the technician installing the pilot, and the owner of the pilot
 pharmacy.
 
-**Updated:** 31 December 2026 — the application is online-only; there is no
-service worker, offline sale queue, device registration or sync screen.
+**Updated:** 31 December 2026 — the application is online-only.
 
 **Scope:** the first real pharmacy. Not the installation — that is
 `docs/installation-guide.md` — but the **week** in which a real shop
@@ -20,7 +19,7 @@ to do when it goes wrong
 
 The pilot is **one pharmacy, one terminal, one week of real trading**.
 
-Everything before this was built and tested against a synthetic
+Everything before this was built and verified against a synthetic
 catalogue and a synthetic till. The pilot is where the system meets
 customers who are in a hurry, a printer that jams, and a stock that
 does not match the shelf.
@@ -29,7 +28,7 @@ does not match the shelf.
 > with a way back that has been rehearsed. The difference is only that
 > somebody from the team is reachable for the first week.
 
-### What the pilot is testing
+### What the pilot proves
 
 | | What | Why it matters |
 |---|---|---|
@@ -43,13 +42,12 @@ does not match the shelf.
 
 ### What the pilot is **not**
 
-- It is **not** a test of every feature. The reports, the customers and
+- It is **not** a check of every feature. The reports, the customers and
   the finance screens are read-only in the pilot; nobody's job depends
   on them yet.
-- It is **not** a multi-terminal test. DEC-2 is provisional at **one**
-  terminal. Adding another terminal during the pilot changes the variable
-  under test.
-- It is **not** a performance test. One till does not need a benchmark.
+- It is **not** a multi-terminal trial. DEC-2 is provisional at **one**
+  terminal. Adding another terminal during the pilot changes the setup.
+- It is **not** a performance benchmark. One till does not need one.
 - It is **not** a place to try new things. Nothing is changed in the
   configuration during the pilot week without the owner's agreement.
 
@@ -106,7 +104,7 @@ not in the source.
 > **The tax rate is the one to get right.** It appears on every invoice
 > and it is what the return is calculated from. If the shop does not
 > know, leave it at zero and fix it in the first week — an empty
-> `tax_rules` table resolves to no tax, which is a correct and tested
+> `tax_rules` table resolves to no tax, which is a correct and valid
 > configuration.
 
 > **The bank account is the one to check twice.** It is printed on the
@@ -137,7 +135,7 @@ them set.
 > **The tax rule is the one with a deadline.** `tax_rules` is created
 > **empty** and stays empty until the shop sets one — so until that
 > happens every sale is charged **zero tax**. That is a correct and
-> tested configuration, but it is not what a licensed pharmacy charges.
+> valid configuration, but it is not what a licensed pharmacy charges.
 > Set it before the first day, not in the first week.
 
 > **A tax rule is never deleted.** A rule that has been used on a sale is
@@ -149,7 +147,7 @@ them set.
 > colour it sets overwrites one token of the compiled-in design system,
 > so every screen moves at once. Leave it alone and the shop gets the
 > application's own colours, which are the ones every screen was built
-> and tested against.
+> and verified there.
 
 ### 3.4 The catalogue is loaded
 
@@ -185,8 +183,7 @@ The catalogue is the shop's own medicines, with:
 ### 3.6 The terminal browser is prepared
 
 The terminal browser is up to date, the printer is installed, and the
-application is reachable. There is **no device registration, approval or
-offline permission** in the online-only application.
+application is reachable.
 
 > **The application is online-only.** If the network is down, the till shows
 > a retryable error and the shop switches to paper until the connection
@@ -247,10 +244,10 @@ loads. **Two minutes.**
 ### 4.2 The first sale of the day
 
 The owner rings up one sale, **before the shop opens**, and checks it
-against the till's own total. Then it is voided, so no test sale is
+against the till's own total. Then it is voided, so no stray sale is
 left in the books.
 
-> **A sale rung up to test the system is a real sale.** Void it through
+> **A sale rung up to check the system is a real sale.** Void it through
 > the sale's own page, so the void is recorded against it.
 
 ### 4.3 During the day
@@ -286,7 +283,6 @@ left in the books.
 | When | What | Who |
 |---|---|---|
 | Opening | The four services are healthy; the backup verifies | Whoever opens |
-| Midday | The pending count on **Settings → Sync** is zero | Whoever looks |
 | Close | The register is closed and counted | The cashier on shift |
 | Nightly | The backup log is read | Automated — the technician reads it on day one |
 

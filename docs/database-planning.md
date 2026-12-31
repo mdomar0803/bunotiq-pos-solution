@@ -8,9 +8,7 @@ first Alembic migration (Phase 1).
 
 **Status:** **implemented, online-only.** Every table in §2 is built and
 migrated; the migration head is `0020_remove_offline`. The current domain
-model carries **68 tables · 935 columns · 162 foreign keys**; the four offline
-tables (`devices`, `sync_operations`, `sync_cursors`, `device_data_scopes`)
-and their columns were removed by `0020_remove_offline`.
+model carries **68 tables · 935 columns · 162 foreign keys**.
 
 ---
 
@@ -146,13 +144,10 @@ second record.
 ## 2. Table inventory
 
 **68 tables in 11 groups** — the 55 named in spec §4, plus 13 the features
-require after the offline device/sync tables were removed. Every table is
-listed here; §3 details each one. The additions are marked ▲ and each is
-justified in its own section.
+require. Every table is listed here; §3 details each one. The additions are
+marked ▲ and each is justified in its own section.
 
-**Built:** **all 68.** Migration `0020_remove_offline` removes `devices`,
-`sync_operations`, `sync_cursors` and `device_data_scopes` and the offline
-columns. `audit_chain_state` (internal hash-chain anchor) and
+**Built:** **all 68.** `audit_chain_state` (internal hash-chain anchor) and
 `alembic_version` remain outside this domain count.
 
 | # | Group | Table | Purpose | Key relationships |
@@ -337,7 +332,7 @@ Single-row table for business identity, currency, timezone and invoice format.
 | `rounding_rule` | `VARCHAR(20)` | NN, DEFAULT `'nearest_0.01'` | Applied **once**, after invoice discount |
 | `rounding_amount` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Difference created by rounding, recorded per sale |
 | `default_credit_limit` | `NUMERIC(14,2)` | NN, DEFAULT `0` | Fallback per-customer credit ceiling |
-| `allow_negative_stock` | `BOOLEAN` | NN, DEFAULT `false` | Stays `false`. DEC-1 chose bounded allowance, which prevents overselling without ever permitting negative stock |
+| `allow_negative_stock` | `BOOLEAN` | NN, DEFAULT `false` | Stays `false`. The database CHECK prevents overselling without ever permitting negative stock |
 | `receipt_footer` | `TEXT` | NULL | Free-text footer line on receipts |
 | `receipt_terms` | `TEXT` | NULL | Return / exchange terms printed on receipts |
 | `low_stock_alert_enabled` | `BOOLEAN` | NN, DEFAULT `true` | Drives the low-stock worker |
@@ -586,9 +581,8 @@ The canonical permission catalogue. Seeded from
 **Notes:** The catalogue is **63 permissions in 13 groups**: inventory 9,
 sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6,
 prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and
-help 1. The `sync.*` and `devices.*` keys were removed by migration
-`0020_remove_offline`. The Administrator role is seeded with every permission,
-and the seed validates every key against `backend/app/core/permissions.py`.
+help 1. The Administrator role is seeded with every permission, and the seed
+validates every key against `backend/app/core/permissions.py`.
 
 #### 3.2.4 `staff_roles`
 
@@ -2203,8 +2197,7 @@ is that source. Filtering by recipient on read updates `read_at` only.
 ### 3.11 Audit
 
 The append-only audit trail, security events and prescription attachment
-metadata. The offline devices and sync tables were removed by migration
-`0020_remove_offline`.
+metadata.
 
 #### 3.11.1 `audit_logs`
 
@@ -2288,11 +2281,8 @@ filename. Attachments are never stored in browser storage.
 
 ## 4. Online-only and idempotency
 
-The application is **online-only**. The offline-first architecture, device
-trust, outbox, sync operations/cursors and provisional receipts were removed.
-Migration `0020_remove_offline` drops `devices`, `sync_operations`,
-`sync_cursors`, `device_data_scopes`, `device_id` columns, `local_sale_id`,
-`client_created_at` and the `sync.*`/`devices.*` permissions.
+The application is **online-only**. A sale is reported complete only after the
+server confirms it, and the receipt carries the server-minted invoice number.
 
 ### 4.1 Idempotency key placement
 
@@ -2313,13 +2303,6 @@ Migration `0020_remove_offline` drops `devices`, `sync_operations`,
 
 Each is `UNIQUE` where not null. A repeat submission returns the original
 record rather than creating a second one.
-
-### 4.2 Offline policy (removed)
-
-There is no offline sale, provisional receipt, outbox, sync conflict or
-server-side offline stock allowance. A sale is reported complete only after
-the server confirms it, and the receipt carries the server-minted invoice
-number. DEC-1 is superseded.
 
 ---
 
@@ -2363,7 +2346,7 @@ sales (spec §14).
 | Medicine forms | The canonical dosage-form list | Capsule, Tablet, Syrup, Suspension, Injection, Ointment, Cream, Drops |
 | Manufacturers | The canonical list | |
 | Payment methods | Cash, Card, Mobile Payments, Bank Transfer, Store Credit | Per DEC-10. **Not** "Online" or "Mixed" |
-| Tax rules | **None until DEC-7's rate is confirmed** | The *treatment* is decided — tax resolves from this table server-side, and the rate is configuration, never a constant. The *rate* is provisional pending the pilot pharmacy. The table is created and left empty; an empty table resolves to zero tax, which is a valid tested configuration |
+| Tax rules | **None until DEC-7's rate is confirmed** | The *treatment* is decided — tax resolves from this table server-side, and the rate is configuration, never a constant. The *rate* is provisional pending the pilot pharmacy. The table is created and left empty; an empty table resolves to zero tax, which is a valid configuration |
 | Customer groups | 6 groups | One default. **One** spelling of "Senior" |
 | Walk-in customer | One row | `customer_type = 'walk_in'`, `is_default` walk-in for the POS |
 | Roles | 5 system roles | `administrator`, `pharmacist`, `cashier`, `inventory-clerk`, `manager` |
@@ -2387,7 +2370,7 @@ sales (spec §14).
 
 ## 7. Open items this plan does not settle
 
-**Phase 0 is complete.** DEC-1 … DEC-18 are resolved — see spec §12 for the
+**Phase 0 is complete.** DEC-2 … DEC-18 are resolved — see spec §12 for the
 rules and `docs/decisions.md` for the reasoning. The Phase 0 decisions that
 bear on this schema are therefore settled and are noted inline above.
 
@@ -2411,7 +2394,6 @@ that belong to the phase that builds them:
 
 | Decision | Effect on this plan |
 |---|---|
-| DEC-1 — bounded allowance | Superseded — offline-first architecture removed |
 | DEC-4 — credit at the till | `sale_payments.is_store_credit`; `customer_transactions` posts the balance (§3.6.3, §3.7.3) |
 | DEC-5 — FEFO override authority | `audit_logs` action `batch.override`, written in the checkout transaction (§3.11.5) |
 | DEC-6 — discount authority | `customer_groups.max_discount_percent` is the Cashier ceiling; the Manager's ceiling is a business setting (§3.6.1) |
@@ -2439,8 +2421,7 @@ migration that runs cleanly on an empty database and on the previous version.
 | **1 — Foundation** | `number_sequences`, `locations`, `business_settings`, `pharmacy_profile`, plus `audit_logs` | Migration runs; health and readiness endpoints pass |
 | **2 — Auth & access** | `staff_members`, `roles`, `permissions`, `staff_roles`, `role_permissions`, `staff_sessions`, `login_attempts`, `staff_2fa`, `security_events` | Server-enforced RBAC |
 | **3 — Catalogue & inventory** | `categories`, `brands`, `units`, `medicine_forms`, `manufacturers`, `medicines`, `medicine_barcodes`, `medicine_unit_conversions`, `medicine_batches`, `stock_levels`, `stock_movements`, `tax_rules`, `payment_methods` | Inventory pages backed by real data; the FEFO query is correct |
-| **4 — POS slice** | `customers`, `customer_groups`, `customer_transactions`, `sales`, `sale_items`, `sale_payments`, `cash_registers`, `cash_register_sessions`, `cash_movements` | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
-| **5 — Offline** | ~~`devices`, `sync_operations`, `sync_cursors`, `device_data_scopes`~~ | **Removed** — online-only architecture |
+| **4 — POS slice** | `customers`, `customer_groups`, `customer_transactions`, `sales`, `sale_items`, `sale_payments`, `cash_registers`, `cash_register_sessions`, `cash_movements` | **The gate** — scan to receipt; concurrency, idempotency and rollback verified |
 | **6 — Beyond POS** | `suppliers`, `purchase_orders`, `purchase_order_items`, `purchases`, `purchase_items`, `goods_receipts`, `goods_receipt_items`, `purchase_returns`, `purchase_return_items`, `prescriptions`, `prescription_items`, `dispensings`, `dispensing_items`, `prescription_attachments`, `sale_returns`, `sale_return_items`, `quotations`, `quotation_items` | Purchases, prescriptions and customers working |
 | **7 — Finance** | `expenses`, `income_entries`, `financial_transactions` | Reports verified against manual examples |
 | **8 — Hardening** | `notifications`, `notification_recipients` | Backup restored, checklist green, pilot-ready |
@@ -2455,9 +2436,8 @@ silently misses it.
 ## 9. Index and constraint summary
 
 Current online-only schema: **68 domain tables, 162 foreign keys**.
-`devices`, `sync_operations`, `sync_cursors` and `device_data_scopes` were
-removed by `0020_remove_offline`; re-measure index and check counts against a
-freshly migrated database whenever you need exact numbers.
+Re-measure index and check counts against a freshly migrated database
+whenever you need exact numbers.
 
 The categories are:
 
@@ -2484,9 +2464,9 @@ application, which is where the project wants it.
 
 **The figures are measured, not declared.** They come from
 `information_schema` and `pg_indexes` against a scratch database
-migrated to head, never from the long-lived test database — which
-carries residue from committed test writes and would answer with
-something else. SQLAlchemy's *metadata* is a different number again
+migrated to head, never from the long-lived development database — which
+carries residue from committed writes and would answer with something
+else. SQLAlchemy's *metadata* is a different number again
 (it counts what the models declare, not what the migrations created),
 and the two must not be confused.
 
@@ -2610,7 +2590,7 @@ describe it:
 
 | Document | What it is | How it is kept in step |
 |---|---|---|
-| `docs/database-erd.html` | The interactive entity relationship diagram — 68 tables, 935 columns, 162 foreign keys | Hand-maintained; offline tables/columns removed |
+| `docs/database-erd.html` | The interactive entity relationship diagram — 68 tables, 935 columns, 162 foreign keys | Hand-maintained |
 | `docs/data-dictionary.md` | Every column, typed, constrained and described | Hand-maintained |
 
 > **There is no generator.** An earlier revision of this plan described a

@@ -65,9 +65,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     The application **refuses to serve** on a mismatch. It does not
     crash: the process stays up so that `/health` answers and the
-    container's logs carry the reason, and `/readiness` reports the
-    mismatch as an unavailable dependency. A container that crash-loops
-    tells the operator nothing; a container that is up and refusing to
+    startup logs carry the reason, and `/readiness` reports the
+    mismatch as an unavailable dependency. A process that crash-loops
+    tells the operator nothing; a process that is up and refusing to
     serve tells them exactly what is wrong.
 
     A database with **no** schema at all is not a fatal error — it is a

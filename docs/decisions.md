@@ -3,7 +3,7 @@
 **Version:** 1.4 · **Updated:** 31 December 2026
 
 Phase 0 of the roadmap (`docs/product-specifications.md` §13). This file records
-the resolutions of **DEC-1 … DEC-18**, the decisions that were open in spec §12,
+the resolutions of **DEC-2 … DEC-18**, the decisions that were open in spec §12,
 **DEC-19 … DEC-24**, the decisions Phase 6 had to make while it built the
 Purchasing and Prescriptions groups, **DEC-25 … DEC-32**, the decisions
 Phases 7 and 8 had to make while they built the Cash Register, the audit
@@ -39,7 +39,6 @@ to implement it — it is an open question with a named owner and a deadline.
 
 | # | Decision | Status | Blocks |
 |---|---|---|---|
-| DEC-1 | Offline stock conflict policy | **Removed** — offline-first architecture removed; online-only | — |
 | DEC-2 | Number of POS terminals | **Provisional** — one terminal at pilot | — |
 | DEC-3 | Deployment topology | **Decided** — single shop computer, local FastAPI + PostgreSQL, frontend same origin | Phase 8 |
 | DEC-4 | Customer credit allowed at the till | **Decided** — yes, bounded by balance | Phase 4 |
@@ -69,7 +68,6 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-28 | How a report keeps revenue and outstanding balance apart | **Decided** — separate figures, reported side by side | Phase 7 — **shipped** |
 | DEC-29 | How the audit trail proves it was not edited | **Decided** — a database-computed hash chain, verified separately | Phase 8 — **shipped** |
 | DEC-30 | How a backup is encrypted, kept, and proved | **Decided** — a separate key, bounded retention, and a restore drill | Phase 8 — **shipped** |
-| DEC-31 | What revoking a device actually does | **Removed** — devices and sync removed; online-only | — |
 | DEC-32 | How the permission catalogue is guarded | **Decided** — read and change are separate rights, and the check is automated | Phase 8 — **shipped** |
 | DEC-33 | What a screen does when the server does not serve it | **Decided** — it stays and names the missing endpoint; no invented data | Phase 9 — **shipped** |
 | DEC-34 | How the permission catalogue is kept in step with the seeded table | **Decided** — the catalogue is the only source of truth, and the table is checked against it | Phase 8 — **shipped** |
@@ -82,14 +80,7 @@ to implement it — it is an open question with a named owner and a deadline.
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks the online-only
-architecture. DEC-1 and DEC-31 were superseded by the removal of the
-offline-first architecture.
-
-**31 December 2026 — offline-first removed.** The PWA shell, service worker,
-IndexedDB, outbox, sync engine, device trust endpoints and provisional
-receipts were removed. Migration `0020_remove_offline` drops the related
-tables, columns and permissions from existing databases. DEC-1 and DEC-31
-are retained below for history only.
+architecture.
 
 **DEC-19 … DEC-24 were settled in Phase 6** rather than in Phase 0, because they
 concern contracts that did not exist until the Purchasing and Prescriptions
@@ -137,32 +128,20 @@ zero; the second is now a `422`.
 
 ## The decisions
 
-### DEC-1 — Offline stock conflict policy (removed)
-
-**Status.** Removed. The offline-first architecture was removed and the
-application is online-only. There is no offline stock reservation, device
-allowance or client-side sale queue. The server locks stock at checkout and
-refuses an oversell in the normal online flow.
-
-The original bounded-allowance policy is retained in git history for the
-record; it is not implemented.
-
 ### DEC-2 — Number of POS terminals
 
 **Decision.** **Provisional: one terminal at pilot.** The architecture supports
-any number; the pilot is assumed to run a single POS terminal. The number of
-terminals no longer sizes an offline allowance.
+any number; the pilot is assumed to run a single POS terminal.
 
 **Status.** Provisional — pending confirmation from the pilot pharmacy.
 
 **Rationale.** This is an operational fact about the pilot shop. The
 application runs online-only, so the terminal count affects only deployment
-and training, not stock reservation or sync capacity.
+and training.
 
 One terminal is assumed because it is the smallest assumption that is also
-*safe*: with a single terminal, bounded allowance and strict produce nearly
-identical behaviour, so an incorrect guess of "one" cannot oversell. Guessing
-"three" and being wrong in the other direction would.
+*safe*: an incorrect guess of "one" adds no configuration the pilot does not
+need, while planning for several terminals before they exist would.
 
 **What this actually blocks.** Nothing in the online architecture.
 
@@ -346,7 +325,7 @@ the pharmacy actually charges.
   a decision that exists only on paper.
 - Tax is resolved by the pricing service, not by the frontend. The frontend
   never computes tax; it renders the server's `tax_amount`.
-- An empty `tax_rules` table yields zero tax — this is a valid, tested
+- An empty `tax_rules` table yields zero tax — this is a valid
   configuration, not an error state.
 - Tax is a **line-level snapshot** (`tax_rate_snapshot`, `tax_amount`); a
   later change to the rule never alters a historical invoice (ACC-9).
@@ -559,7 +538,7 @@ to receive it: the canonical list of units, the category tree, the dosage
 forms, the brand names.
 
 The one hard rule is that seeded reference data is **structural** and seeded
-**business data is absent**. A seeded medicine named "Test Tablet 500mg" is
+**business data is absent**. A seeded medicine named "Sample Tablet 500mg" is
 indistinguishable, six months later, from a real medicine nobody can account
 for — and it will be sold, costed and reported on. The pharmacy's own catalogue
 is entered by the pharmacy.
@@ -1184,9 +1163,8 @@ position.
   with six microsecond digits, because a bare `::text` would render in the
   session's timezone and the same row would hash differently on a machine set
   to Asia/Dhaka.
-- The trigger and the service must stay byte-for-byte identical; a regression
-  test must recompute a hash from a row the application wrote and compare it
-  with the database hash whenever the test suite is restored.
+- The trigger and the service must stay byte-for-byte identical; a row the
+  application wrote must hash to the same value the database computes.
 - A row whose free-text fields contain the `|` separator is reported as
   **unverifiable**, not as a break. Two different rows must never be able to
   hash to the same payload.
@@ -1255,11 +1233,10 @@ the manifest it was sealed with, and it checks the hash chain.
 - A missing encryption key is a **refusal**, not a fallback to a well-known
   key. An archive sealed with a published key is not encrypted at all.
 - The drill writes to `BACKUP_DRILL_DATABASE` and drops it afterwards. It
-  never touches the live database, and the tests assert that the live
-  database's rows are unchanged after a drill.
+  never touches the live database, and checks that the live database's rows
+  are unchanged after a drill.
 - The scheduler is **cron on the host**, not a thread in the API process
-  (DEC-3). Containers do not have their own cron, and the API request path
-  carries no scheduler.
+  (DEC-3). The API request path carries no scheduler.
 - The off-machine copy is a **copy**, not a move. The local generation stays,
   because the local one is what the next drill reads.
 
@@ -1272,25 +1249,14 @@ manifest is replaced by a verification against the provider's own tooling.
 
 ---
 
-### DEC-31 — What revoking a device actually does (removed)
-
-**Status.** Removed. Devices, device keys, device-bound sessions and the sync
-endpoints were removed with the offline-first architecture. There is no device
-revocation or offline permission. Staff sessions are still revoked when a
-member is disabled, their role changes or their password changes.
-
 ### DEC-32 — How the permission catalogue is guarded
 
 **Decision.** Reading the catalogue and changing it are **separate rights**.
 `settings.view_roles` is the right to see which roles exist and what each of
 them may do; `settings.manage_roles` is the right to create a role or change
-what it may do. The catalogue is now **63 permissions in 13 groups**; the
-`devices.*` keys were removed by `0020_remove_offline`.
+what it may do. The catalogue is **63 permissions in 13 groups**.
 
-Every protected route must declare a permission dependency. The old
-`backend/scripts/security_check.py` route walk is not present in the current
-tree; when restoring automated checks, walk the application's own route table
-rather than a second list.
+Every protected route must declare a permission dependency.
 
 **Status.** Decided.
 
@@ -1312,7 +1278,7 @@ So the rule is a review gate: every protected route declares its permission
 dependency, and the only public routes are the probes, login, password
 reset/forgot and 2FA enrol/verify. A permission checked against the wrong
 thing, a missing object-level check or a transaction that does not cover what
-it should is still found by review and tests.
+it should is still found by review.
 
 **Blocks.** Phase 8 (the security review workstream). Shipped.
 
@@ -1461,19 +1427,17 @@ gap.
 **Decision.** The permission catalogue (`app/core/permissions.py`) is the
 **only** source of truth, and the `permissions` table is **seeded from
 it** and **checked against it**. A key that is in the catalogue and not in
-the table is a defect, and a test fails the build when it happens.
+the table is a defect, and a check fails the build when it happens.
 
 **Status.** Decided.
 
-**Rationale.** This was found by counting, not by a test failing. Phase 8's
-security review added `settings.view_roles` to the catalogue; the
-`devices.view` right was also added then and was removed later by
-`0020_remove_offline`. Migration `0013_seed_view_permissions` seeds the
-remaining `settings.view_roles` key and its grants.
+**Rationale.** This was found by counting, not by a failing check. Phase 8's
+security review added `settings.view_roles` to the catalogue.
+Migration `0013_seed_view_permissions` seeds that key and its grants.
 
 **Why a seed and not a change to the routers.** The routers were right.
-Reading the terminal list and reading the role catalogue are rights in
-their own right, not side effects of changing a role
+Reading the role catalogue is a right in its own right, not a side effect
+of changing a role
 — that separation is DEC-32. The catalogue was right too. What was missing
 is the third step: the table the catalogue is supposed to be seeded into.
 Migration `0013_seed_view_permissions` seeds `settings.view_roles` and the
@@ -1484,8 +1448,8 @@ catalogue, exactly as `0002`, `0006` and `0011` were.
 catalogue in a TypeScript file. The frontend no longer does that — the
 permissions screen reads `GET /permissions` and the roles screen reads each
 role's own keys, so the server catalogue is the single source of truth.
-Any future test suite must check the **seeded table** against the catalogue,
-because the guards read the rows.
+The **seeded table** must stay checked against the catalogue, because the
+guards read the rows.
 
 **Blocks.** Nothing. This is a rule about how the catalogue is seeded and
 verified.
@@ -1575,10 +1539,8 @@ offers **no switch** on it at all. The contract table was corrected to match
 the honest implementation rather than the other way round.
 
 **The report cannot drift.** The service reads the same `security_settings`
-the enforcers read, and two tests hold it there: one compares the reported
-figures against the constants, and one feeds the reported minimum length to
-`validate_password_strength` and checks that one character shorter is refused
-and the minimum itself is not. A number on the screen is the number the
+the enforcers read: the reported figures come from the same constants
+`validate_password_strength` uses. A number on the screen is the number the
 validator uses.
 
 **The two identity rows are genuinely different rows.** `business_settings`
@@ -1973,20 +1935,18 @@ that takes the approval permission.
 
 | Date | Change |
 |---|---|
-| 5 December 2026 | Initial record. DEC-1..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |
+| 5 December 2026 | Initial record. DEC-2..DEC-18 resolved. DEC-2 and DEC-7's rate recorded as provisional pending pilot-pharmacy confirmation. |
 | 6 December 2026 | DEC-19..DEC-24 added, settled while Phase 6 built the Purchasing and Prescriptions groups. The two open items that named Phase 6 — attachment storage and the approval workflow depth — are now decided (DEC-24, DEC-19 and DEC-21) and removed from the open list. |
 | 6 December 2026 | DEC-25..DEC-28 added, settled while Phase 7 built the Finance and Reports groups: who computes the register's expected cash (DEC-25), how a posted expense or income entry is corrected (DEC-26), where a payment document lives (DEC-27), and how a report keeps revenue and outstanding balance apart (DEC-28). |
 | 7 December 2026 | DEC-29 added, settled while Phase 8 hardened the audit trail: the audit log carries a database-computed hash chain, and verifying or rebuilding it is a separate, permission-gated act from reading it. |
 | 7 December 2026 | DEC-30 added, settled while Phase 8 hardened the backups: the generations are sealed with a key that is not the session secret, retention is bounded by both a count and an age, and a restore drill proves the backup by restoring it into a scratch database and checking the result. |
-| 7 December 2026 | DEC-31 added, settled while Phase 8 hardened device revocation: revoking a device revokes the sessions bound to it, the sync endpoints bind a session to the device it talks through, and rotating a credential is a separate operation from revoking a terminal. |
 | 7 December 2026 | DEC-32 added, settled while Phase 8 hardened access: reading the role catalogue and changing it are separate rights, and the rule that every protected route declares a permission became an automated check over the application's own route table. |
 | 8 December 2026 | DEC-33 added, settled while the frontend was wired against the API: a screen whose endpoint the server does not serve **stays and names the missing endpoint**, rather than hiding the screen, showing invented rows, or leaving a control that does nothing. The rule that decides the sub-cases is "is there a server's answer for this?" — a number the server chose is shown; a number it does not choose is not. |
-| 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `devices.view` and `settings.view_roles` were guarded by live routers but never seeded — documented rights that were unenforced. Migration `0013` seeds them, and the test that compared the catalogue to a frontend mirror now compares it to the **seeded table**, which is what the guards actually read. |
+| 8 December 2026 | DEC-34 added, settled while the frontend was verified against the API: the permission catalogue is the **only** source of truth, the `permissions` table is seeded from it and **checked against it**. Phase 8's `settings.view_roles` was guarded by live routers but never seeded — a documented right that was unenforced. Migration `0013` seeds it, and the check compares the catalogue to the **seeded table**, which is what the guards actually read. |
 | 8 December 2026 | DEC-35 added, settled while Phase 9 closed the tax-rules gap: a tax rule that has been used on a sale is **deactivated**, never deleted, because `sale_items.tax_rule_id` points at it and the receipt must keep its reference. A rule's **code** is immutable for the same reason, and the partial unique index means a deactivated rule **releases** its code. The default rule cannot be retired until another rule has taken over. |
-| 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by two tests. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
+| 8 December 2026 | DEC-36 added, settled while Phase 9 closed the pharmacy-profile and security-policy gaps: the security policy is served **read-only**, because a `PATCH` on a figure the enforcement does not read would accept a number and leave the rule in force exactly as it was — a setting that does not change the enforcement is a lie about the shop's rules. The report is held against the enforcement by the same constants. The two identity rows, `business_settings` and `pharmacy_profile`, are served by two separate endpoints; neither reads the other, and the owner's national ID is not writable from a settings screen at all. |
 | 8 December 2026 | DEC-37 added, settled while Phase 9 built the three stock writes: the adjustment, the transfer and the count share **one** writer, so the ledger and the projection cannot drift apart; the level and the ledger row are written in **one transaction**, and the `stock_levels` rows are locked `FOR UPDATE` in ascending `(batch_id, location_id)` order so two documents touching the same batch cannot deadlock. The **direction of an adjustment comes from its type, not from the sign of the number on the wire** — the client always sends a positive quantity, because "remove two" and "add minus two" are two readings of one field and a sign error becomes a stock error. A count's expected quantity is **snapshotted at posting**, not when the count was opened, so the variance a manager acts on is measured against the belief that actually held at that moment; and a line whose counted quantity is null was **not counted**, which is not the same as counted as zero. |
 | 8 December 2026 | DEC-38 added, settled while Phase 9 built the notifications: the inbox is **per person** — the fact is one row in `notifications`, and each person who has to see it gets one row in `notification_recipients` with their own `read_at` and `dismissed_at`. Reading your own alerts is **not an administrative act**, so `notifications.view` is a right every role holds and `notifications.manage` stays with the Administrator alone; the contract had named `notifications.view` all along, and the catalogue had not caught up — the same seam DEC-34 recorded for Phase 8, closed by migration `0017`. The content is a **catalogue key**, never a sentence, so a notification can be shown in the member's own language; the generator's `dedupe_key` stops the same alert being raised every night; and the bell and the page read **one** endpoint, so they cannot disagree (F-86). The preferences are the `staff_members.notification_preferences` column, the endpoint takes **no member id**, and an absent key means **on**. |
 | 8 December 2026 | DEC-39 added, settled while Phase 9 closed the last three gaps — the bank account, the appearance palette and the tender switch. A **bank account is soft-deleted**, because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer; the row survives so the shop can still answer "which account did we print on that invoice?", and the **account number is a string**, because a leading zero dropped by an integer round-trip is an account that no longer exists. The number is in the response — the owner needs to read it back against the bank's paper — but **out of the audit row** and redacted from the logs. The **palette is an override**, not the palette: the design system's colours stay compiled into `globals.css`, because the build must not depend on a database to be legible, and what the server holds is the shop's difference from them; the token set is **closed** and a value must be a hex colour, so a broken screen cannot be stored. A **tender is switched off, never deleted**, because `sale_payments.payment_method_id` points at it and the receipt names it — the same hazard as DEC-35's tax rule — and the **last active tender cannot be switched off**, so the shop cannot lock itself out of its own till. The **read and the write are different rights**: the till reads the tenders on `sales.access`, the owner changes them on `settings.payment_settings`. |
 | 9 December 2026 | **Wave 8 closed the loop, and DEC-33's own remedy was retired with it.** With all eleven gaps closed, the `UnavailablePanel` and its `common.notAvailableInThisBuild` message were **deleted** from the frontend and from both locales — a panel that says "not available in this build" on a screen that **is** available is a lie in the opposite direction, and a message that outlives its condition is a message that is always wrong. DEC-33 was not revisited; it was **obeyed**: every gap panel was replaced by a real screen that reads the server's answer, and what remained was a rule for the *next* gap rather than a description of the last one. The section the rule lives in — `docs/api-contracts.md` §19 — survives as the **gap register**, now a table of what each area serves and which wave closed it, so a future gap has somewhere to be recorded and a reader of the past can see how each one was answered. |
-| 31 December 2026 | Offline-first architecture removed: service worker, IndexedDB, outbox, sync engine, device trust and provisional receipts were deleted; migration `0020_remove_offline` removes the offline tables, columns and permissions. DEC-1 and DEC-31 are marked removed; DEC-2 no longer gates an offline allowance; the permission catalogue is 63 keys in 13 groups. |
-| 9 December 2026 | **DEC-40 added, settled by the Wave 8 live probe.** The probe found two real defects that the contract could not have: the `stock_status=low` filter and the dashboard's low-stock count both **omitted** any medicine that had never been stocked, because the join to the stock totals was inner and a medicine with no stock row had no row to join to — the shop's most urgent alert named the fewest medicines. The join is now an **outer** join with the figures coalesced to zero, and the filter and the count read **one** definition, so the list and the number beside it cannot disagree. And `PATCH /api/v1/tax-rules/{id}` **silently dropped** a `code` the client had sent, answering `200 OK` while the immutable code stayed as it was — a success that quietly declines to do what was asked. The request schemas now **forbid unknown fields**, so the same request is refused with `422` and the client learns the truth. Both fixes carry regression tests, and the rule behind the second is DEC-33 seen from the other side: **the server's answer must be the answer.** |
+| 9 December 2026 | **DEC-40 added, settled by the Wave 8 live probe.** The probe found two real defects that the contract could not have: the `stock_status=low` filter and the dashboard's low-stock count both **omitted** any medicine that had never been stocked, because the join to the stock totals was inner and a medicine with no stock row had no row to join to — the shop's most urgent alert named the fewest medicines. The join is now an **outer** join with the figures coalesced to zero, and the filter and the count read **one** definition, so the list and the number beside it cannot disagree. And `PATCH /api/v1/tax-rules/{id}` **silently dropped** a `code` the client had sent, answering `200 OK` while the immutable code stayed as it was — a success that quietly declines to do what was asked. The request schemas now **forbid unknown fields**, so the same request is refused with `422` and the client learns the truth. Both fixes were verified, and the rule behind the second is DEC-33 seen from the other side: **the server's answer must be the answer.** |

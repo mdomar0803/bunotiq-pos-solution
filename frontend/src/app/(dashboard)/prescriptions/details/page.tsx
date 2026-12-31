@@ -7,7 +7,7 @@
  * protected fields — `patient_age`, `patient_gender`,
  * `clinical_notes` and `diagnosed_condition` — are **absent** from the
  * response when the reader lacks `prescriptions.clinical_notes.view`.
- * Absent, not null. So the page tests for the **key's presence**:
+ * Absent, not null. So the page checks for the **key's presence**:
  *
  * ```typescript
  * const canSeeClinical = "clinical_notes" in prescription;
@@ -126,7 +126,7 @@ function PrescriptionDetails() {
   /**
    * Whether the reader may see the clinical fields.
    *
-   * The key's **presence** is the test — not its value. A `null` means
+   * The key's **presence** is the check — not its value. A `null` means
    * "permitted, and there is no note"; an absent key means "not
    * permitted".
    */

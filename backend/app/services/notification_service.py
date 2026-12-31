@@ -228,7 +228,7 @@ async def generate_notifications(
 
     Nothing is written here — the caller decides what to do with the
     list. That keeps the generator a pure function of the shop's
-    state, and it makes it testable without a database write.
+    state, and it can be checked without a database write.
     """
     from app.services import dashboard_service
 
@@ -740,8 +740,8 @@ async def recipients_for(
 ) -> dict[uuid.UUID, int]:
     """How many people each notification was addressed to.
 
-    Used by the generator's own reporting and by the tests that check
-    the inbox is per person.
+    Used by the generator's own reporting and by the inbox check that
+    confirms each notification is addressed per person.
     """
     if not notification_ids:
         return {}

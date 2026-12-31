@@ -15,7 +15,7 @@ Three things this module is careful about:
 
 - **The rate stays provisional.** DEC-7 leaves the rate pending the
   pilot pharmacy, so nothing here invents one. An empty table resolves
-  to zero tax, which is a valid, tested configuration.
+  to zero tax, which is a valid, valid configuration.
 
 - **Unknown fields are refused, not dropped.** Both request schemas are
   `extra="forbid"`, the way every other schema in this project is. It

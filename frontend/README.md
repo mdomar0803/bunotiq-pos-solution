@@ -53,9 +53,8 @@ that anybody can create is an account that anybody can create.
 
 ## Online-only
 
-The app talks to the API for every screen. There is no local database,
-service worker or local sale queue: when the server cannot be reached the
-screen reports the failure and offers a retry.
+The app talks to the API for every screen. When the server cannot be
+reached the screen reports the failure and offers a retry.
 
 - `src/lib/api/client.ts` — the shared API client (session cookie, CSRF
   header, typed errors).
@@ -89,8 +88,8 @@ The design tokens live in `src/app/globals.css`. Shared primitives are in
 ## Security notes
 
 - No credentials, API keys or secrets in client source.
-- No `dangerouslySetInnerHTML`; the small theme bootstrap lives in
-  `public/theme-init.js`.
+- No `dangerouslySetInnerHTML`; the small theme bootstrap is an inline
+  `next/script` in the root layout.
 - Only the colour theme and the UI locale are stored in `localStorage`.
 - Form fields have length limits, correct `autocomplete` hints and per-field
   password visibility toggles.

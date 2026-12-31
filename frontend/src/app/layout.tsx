@@ -54,8 +54,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${instrumentSans.variable} ${newsreader.variable} ${plexMono.variable} h-full antialiased`}
     >
       <head>
-        {/* Static bootstrap file; keeps the theme flash out without inline script. */}
-        <Script src="/theme-init.js" strategy="beforeInteractive" />
+        {/* Inline bootstrap; keeps the theme flash out before first paint. */}
+        <Script id="theme-init" strategy="beforeInteractive">
+          {`(function(){try{var s=localStorage.getItem("bunotiq-theme");var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch{document.documentElement.classList.remove("dark")}})();`}
+        </Script>
       </head>
       <body
         suppressHydrationWarning

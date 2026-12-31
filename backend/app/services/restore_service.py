@@ -388,7 +388,7 @@ async def restore_live(
 def restore_at(moment: datetime | None = None) -> str:
     """The timestamp of a restore, for the report.
 
-    Kept separate so the CLI and the tests agree on the format.
+    Kept separate so the CLI and the restore drill agree on the format.
     """
     when = (moment or datetime.now(UTC)).astimezone(UTC)
     return when.isoformat()

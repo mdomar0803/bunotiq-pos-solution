@@ -24,7 +24,7 @@ Two things this module deliberately does **not** do:
   `default_selling_price` (spec §5.5).
 - It does not hardcode a tax rate. The POS's `TAX_RATE = 0.1` constant is
   gone (F-33): tax resolves from `tax_rules`, and an **empty table resolves
-  to zero tax**, which is a valid tested configuration (DEC-7).
+  to zero tax**, which is a valid configuration (DEC-7).
 """
 
 import uuid
@@ -276,7 +276,7 @@ async def resolve_tax(
     """The tax that applies to a medicine, resolved from `tax_rules`.
 
     The rate is **configuration, never a constant** (DEC-7). With no active
-    rule the resolved tax is zero, which is a valid tested configuration
+    rule the resolved tax is zero, which is a valid configuration
     rather than an error state.
 
     A medicine may name its own rule (`medicines.tax_rule_id`); otherwise

@@ -7,7 +7,7 @@ active rule when it prices a sale.
 
 The default rate is provisional pending the pilot pharmacy (DEC-7), so the
 seed **creates the table and leaves it empty**. An empty table resolves to
-zero tax, which is a valid, tested configuration (database-planning §6).
+zero tax, which is a valid, valid configuration (database-planning §6).
 
 The rate is stored as a **ratio**: `0.1500` is 15%.
 """

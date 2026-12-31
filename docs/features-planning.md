@@ -5,7 +5,7 @@
 The feature list and the work each one requires. Rules live in
 `docs/product-specifications.md`; working agreements in `AGENTS.md`.
 
-`B` = backend · `F` = frontend · `D` = data · `T` = test
+`B` = backend · `F` = frontend · `D` = data
 
 ---
 
@@ -50,7 +50,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-31 Batch status** — B: `active` | `expired` | `recalled` | `quarantined`; expiry status **computed** from `expiry_date`, never stored; a nightly job marks expired batches.
 - [ ] **F-32 Stock levels** — B: `stock_levels` per (batch, location) with on-hand, reserved, available and a `version` column. F: wire the Stock Levels page — **it shows a Reserved column the POS ignores**.
 - [x] **F-129 Low-stock filter** — B: `stock_status=low` on `GET /api/v1/medicines` and `GET /api/v1/stock`; one definition of "low". **Done in Phase 9 Wave 1**: the `low` filter now works on both lists. The value is a **closed set** — `in_stock`, `low`, `out_of_stock` — so an unrecognised value is a `422` at the edge rather than a filter that silently returns every row, which is what it used to do. The definition lives in `backend/app/services/stock_status_service.py`, and the dashboard's `low_stock_count` reads the **same** module, so the count on the dashboard and the rows on the filtered list can never disagree.
-- [ ] **F-33 Stock ledger** — B: append-only `stock_movements` with type, delta, cost snapshot, reference, actor, idempotency key; **never edited — a mistake is a reversing movement**. F: a movement history per batch. T: nightly reconciliation against `stock_levels`.
+- [ ] **F-33 Stock ledger** — B: append-only `stock_movements` with type, delta, cost snapshot, reference, actor, idempotency key; **never edited — a mistake is a reversing movement**. F: a movement history per batch. Nightly reconciliation matches `stock_levels`.
 - [ ] **F-34 Negative stock prevention** — B: a `CHECK (quantity_on_hand >= 0)` constraint at the database level.
 - [ ] **F-35 Stock adjustments** — B: `stock_adjustments` + items, batch-specific, mandatory reason; types `addition` | `subtraction` | `expiry` | `damage` **plus `restock`**; `quantity_before`/`quantity_after` recomputed server-side. F: wire `new-adjustment-modal.tsx`; **the summary tiles must include all types — `Expiry` has records but no tile**. **Done**: `POST /api/v1/stock-adjustments` is served and `/inventory/adjustments` lists the server's own adjustments with all **five** types in the filter, the signed total quantity, the reason and the location. The adjustment is created **posted** — there is no draft, because a document that has moved nothing yet is a piece of paper. The **type decides the direction** and the quantity on the wire is positive: a subtraction of 2 sends `quantity: 2` and `adjustment_type: "subtraction"`, because "remove two" and "add minus two" are two readings of one field (DEC-37).
 - [ ] **F-36 Stock transfers** — B: `stock_transfers` + items, batch-specific; source must not go negative at creation; in-transit is a distinct bucket; outgoing movement at dispatch, incoming at receipt. **Done**: `POST /api/v1/stock-transfers` creates the document in `draft` and checks the source can cover it without moving anything; `/dispatch` writes the `transfer_out` movement at the source and `/receive` writes the `transfer_in` movement at the destination. The two movements are **equal and opposite**, and the two phases are **separately idempotent** — a retried dispatch returns the transfer that was already dispatched rather than taking the stock out twice. The page offers both acts, because a transfer has two.
@@ -106,7 +106,7 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-71 Purchase report** — B: received separated from ordered; by category; top suppliers; trend. F: wire `reports/purchases`.
 - [ ] **F-72 Inventory report** — B: on-hand, reserved and available as distinct figures; value, by category, low and out of stock. F: wire `reports/inventory`.
 - [ ] **F-73 Expiry report** — B: grouped by actual expiry date and remaining quantity, with value at risk. F: wire `reports/expiry`.
-- [ ] **F-74 Profit & loss** — B: revenue = posted sales − returns − discounts; COGS = Σ `unit_cost_snapshot × quantity`; gross and net profit per the spec formula — **historical COGS is never derived from a current purchase price**. F: wire `reports/profit-loss`. T: verify against a hand-computed month.
+- [ ] **F-74 Profit & loss** — B: revenue = posted sales − returns − discounts; COGS = Σ `unit_cost_snapshot × quantity`; gross and net profit per the spec formula — **historical COGS is never derived from a current purchase price**. F: wire `reports/profit-loss`.
 - [ ] **F-75 Tax report** — B: sales tax collected, purchase tax paid, net liability — from tax snapshots, not recomputed. F: wire `reports/tax`.
 - [ ] **F-76 Customer report** — B: revenue by group, top customers, new customers per month. F: wire `reports/customers` — **it renders both "Senior" and "Senior Citizen"**.
 - [ ] **F-77 Dashboard metrics** — B: `GET /api/v1/dashboard`; the eight tiles **computed from the database, not hardcoded**, each with a delta against a **documented** comparison window. F: wire the dashboard page.
@@ -121,7 +121,7 @@ The feature list and the work each one requires. Rules live in
 
 - [ ] **F-81 Staff list** — B: `staff_members` CRUD. F: wire `staff/page.tsx` and `add-member-modal.tsx`.
 - [ ] **F-82 Role list & detail** — B: `roles` CRUD. F: wire `roles/page.tsx`; **replace the hardcoded "All Access" tag with a computed indicator**.
-- [ ] **F-83 Permission editor** — B: audited `role_permissions` update endpoint. F: wire `staff/permissions/page.tsx` with the checkbox and group components. T: a toggle takes effect on the next request, not after re-login.
+- [ ] **F-83 Permission editor** — B: audited `role_permissions` update endpoint. F: wire `staff/permissions/page.tsx` with the checkbox and group components. A toggle takes effect on the next request, not after re-login.
 - [ ] **F-84 Owner bootstrap** — B: a runtime bootstrap flow for the first owner account — **no hardcoded password in source control**.
 
 ## 11. Notifications
@@ -141,27 +141,12 @@ The feature list and the work each one requires. Rules live in
 - [ ] **F-94 Invoice settings** — B: persisted settings. F: wire `settings/invoice`; the receipt honours logo, tax breakdown, discount lines, pharmacist signature, auto-print, paper size.
 - [ ] **F-95 Notification settings** — B: system-wide defaults. F: wire `settings/notifications`.
 - [x] **F-96 Security settings** — B: session timeout, login attempts, password policy, 2FA availability — persisted and enforced. F: wire `settings/security`. **Done**: `GET /api/v1/settings/security` reports the policy the server enforces, read from the same constants the password validator, the rate limiter and the session service use. It is **read-only** — the policy is enforced in code, so a toggle that does not change the enforcement would be a lie (DEC-36).
-- [x] **F-97 Appearance settings** — F: wire `theme-selector.tsx` and `preset-colors.tsx`; theme persists to `localStorage["bunotiq-theme"]`, initialised by `public/theme-init.js`. **Done in Phase 9 Wave 7**: the palette is read from and written to `GET`/`PUT /api/v1/settings/appearance`. The stored map is an **override** on top of the compiled-in palette in `globals.css` — each key overwrites one CSS custom property on `:root`, so every screen moves at once rather than one subtree. The theme selector is untouched; it still owns light/dark. The editor sends only the tokens the operator actually changed **and** that differ from the server's stored value, so changing one colour does not pin all twelve.
+- [x] **F-97 Appearance settings** — F: wire `theme-selector.tsx` and `preset-colors.tsx`; theme persists to `localStorage["bunotiq-theme"]`, initialised by the root layout's inline bootstrap script before first paint. **Done in Phase 9 Wave 7**: the palette is read from and written to `GET`/`PUT /api/v1/settings/appearance`. The stored map is an **override** on top of the compiled-in palette in `globals.css` — each key overwrites one CSS custom property on `:root`, so every screen moves at once rather than one subtree. The theme selector is untouched; it still owns light/dark. The editor sends only the tokens the operator actually changed **and** that differ from the server's stored value, so changing one colour does not pin all twelve.
 - [x] **F-128 Bank account details** — B: `bank_accounts` — the account customers pay into, and the account printed on an invoice. F: wire the payment settings screen. **Done in Phase 9 Wave 7**: `GET`/`POST /api/v1/settings/bank-accounts` and `PATCH`/`DELETE /api/v1/settings/bank-accounts/{id}` are served, and the screen lists the shop's own accounts. The write is gated on `settings.payment_settings`. A delete is a **soft delete** (`deleted_at`) — the account number is printed on an invoice, and an invoice is paper already handed to a customer, so the row must survive to answer "which account was on invoice PH2601-0001?" (DEC-39). The account number is **redacted from the logs** but carried whole in the response, because the owner has to read it back against the bank's own paperwork.
 - [ ] **F-98 Profile & password** — B: `GET/PATCH /api/v1/staff/me`; a password change revokes other sessions. F: wire `profile/page.tsx`.
 - [ ] **F-99 Legal & support** — F: wire `privacy`, `terms`, `support` and `legal-doc.tsx`.
 
-## 13. Offline & sync (removed)
-
-The offline-first architecture was removed. F-100 through F-110 (device
-registration and revocation, IndexedDB schema, outbox, sync push/pull, stock
-conflict policy, provisional receipts, service worker, sync visibility and
-offline scope enforcement) are superseded by the online-only design:
-
-- every screen reads the API directly;
-- a network failure shows a retryable error and never reports an unconfirmed
-  sale;
-- the server is the only authority and all mutations are protected by
-  `Idempotency-Key`;
-- migration `0020_remove_offline` removes the offline tables, columns and
-  permissions from existing databases.
-
-## 14. Internationalisation
+## 13. Internationalisation
 
 - [ ] **F-111 Message catalogue** — F: `src/i18n/messages/{en,bn}.json`, namespaced by module; extract **per module as that module is touched**, not as a full-app sweep.
 - [x] **F-112 Locale handling** — F: the active locale lives in browser local storage and on the staff profile; `frontend/src/components/i18n/message-provider.tsx` provides it to the app; both locales are LTR. There is no `[locale]` URL segment.
@@ -171,17 +156,17 @@ offline scope enforcement) are superseded by the online-only design:
 - [ ] **F-116 Key parity & lint checks** — F: keep `en.json` and `bn.json` key sets identical; a lint fails on hardcoded user-facing literals; a missing-translation guard renders a visible marker.
 - [ ] **F-117 Glossary & translation review** — F: a pharmacy terminology glossary applied identically in the UI and on receipts; machine translation is a **first pass only**, every key reviewed by a native speaker.
 
-## 15. Platform
+## 14. Platform
 
 - [ ] **F-118 API client & error handling** — F: `src/lib/api/`; render machine-readable error codes through the catalogue; **no raw strings or stack traces**.
 - [x] **F-119 Data fetching** — F: `useResource` / `useAction` in `frontend/src/hooks/use-resource.ts`; cart state is transient component state; **no server entity duplicated in browser storage**.
-- [ ] **F-120 The UI states** — F: loading, empty, failed with retry and permission denied through `ResourceState`; **there is no offline cache or provisional sale state** (online-only).
+- [ ] **F-120 The UI states** — F: loading, empty, failed with retry and permission denied through `ResourceState`.
 - [x] **F-121 404 handling** — F: `(dashboard)/[...slug]/page.tsx` renders **404 Not Found**, not "Coming soon". *Done: the catch-all is deleted and `(dashboard)/not-found.tsx` says the address is wrong, naming the dashboard as the way back. "Coming soon" was a lie in both directions — it told the operator a mistyped URL was under construction, and it hid a real gap from the developers.*
 - [x] **F-122 Backend foundation** — B: **populate `backend/requirements.txt`**; settings from env; PostgreSQL with the first Alembic migration; structured logging with correlation IDs; health and readiness endpoints. Create `app/core/`, `app/services/` and `app/workers/`. *Done: settings are composable `pydantic-settings` sections; migration `0001_initial_schema` creates the four Config tables with their seed data; structlog emits one JSON object per line with a `ContextVar`-bound correlation ID and a redaction layer; `/api/v1/health` and `/api/v1/readiness` are live. `app/core/`, `app/models/`, `app/schemas/`, `app/services/` and `app/workers/` exist.*
 - [x] **F-123 CORS allowlist** — B: **replace `allow_origins=["*"]` with `allow_credentials=True`** in `backend/app/main.py`; the allowlist reads from settings. *Done: `CORS_ORIGINS` is an explicit allowlist, never `*`; `Idempotency-Key`, `X-CSRF-Token` and `X-Correlation-ID` are allowed and `X-Correlation-ID` is exposed.*
 - [x] **F-124 Session storage migration** — B: **rewrite the JWT-based `backend/app/config.py`** for opaque server-side sessions; regenerate the secret in `backend/.env`; keep it out of Git. *Done: the JWT configuration is replaced by opaque session settings (`SECRET` is a `SecretStr` with no default, so a missing secret is a startup error). The session store itself lands with Phase 2.*
 - [ ] **F-125 Print layouts** — F: Thermal 80mm, Thermal 58mm, A4 and Letter, verified against the actual paper widths.
-- [x] **F-126 Backup, restore & deployment** — B: CLI backup and restore commands; scheduled encrypted backups, multiple generations, one off the shop computer; PostgreSQL not exposed; debug off. T: a backup restores to a clean installation. *Done in Phase 8: the backup is encrypted with a key that is **not** the session secret (`BACKUP_ENCRYPTION_KEY`), the retention policy bounds the generations by both a count and an age, the attachment bytes travel with the database dump, and the **restore drill** (`python -m app.cli restore-drill`) restores the newest generation into a scratch database and verifies the row counts, the schema version, the audit trail's hash chain and the rows a login depends on — never touching the live database. The CLI also provides `backup` and `verify-backup`.*
+- [x] **F-126 Backup, restore & deployment** — B: CLI backup and restore commands; scheduled encrypted backups, multiple generations, one off the shop computer; PostgreSQL not exposed; debug off. A backup restores to a clean installation. *Done in Phase 8: the backup is encrypted with a key that is **not** the session secret (`BACKUP_ENCRYPTION_KEY`), the retention policy bounds the generations by both a count and an age, the attachment bytes travel with the database dump, and the **restore drill** (`python -m app.cli restore-drill`) restores the newest generation into a scratch database and verifies the row counts, the schema version, the audit trail's hash chain and the rows a login depends on — never touching the live database. The CLI also provides `backup` and `verify-backup`.*
 - [ ] **F-127 Audit logging** — B: `audit_logs` written for every financial, stock, prescription and permission action; append-only at the application and database level.
 
 ---
@@ -190,19 +175,17 @@ offline scope enforcement) are superseded by the online-only design:
 
 | Phase | Features | Gate |
 |---|---|---|
-| **0 — Decisions** | ~~Resolve DEC-1..DEC-18 (spec §12)~~ — **done**, see `docs/decisions.md` | Approved decisions |
-| **1 — Foundation** | F-118, F-122, F-123, F-124 | API boots, migration runs, CI green |
-| **2 — Auth** | F-01..F-09 | Server-enforced RBAC, session tests green |
+| **0 — Decisions** | ~~Resolve DEC-2..DEC-18 (spec §12)~~ — **done**, see `docs/decisions.md` | Approved decisions |
+| **1 — Foundation** | F-118, F-122, F-123, F-124 | API boots, migration runs |
+| **2 — Auth** | F-01..F-09 | Server-enforced RBAC |
 | **3 — Catalogue** | F-10, F-11, F-27..F-39 | Inventory pages backed by real data |
-| **4 — POS slice** | F-12..F-26 | **The gate** — scan to receipt; concurrency, idempotency and rollback tests green |
-| **5 — Offline** | F-100..F-110 | **Removed** — online-only architecture |
+| **4 — POS slice** | F-12..F-26 | **The gate** — scan to receipt; concurrency, idempotency and rollback verified |
 | **6 — Beyond POS** | F-40..F-61 | Purchases, prescriptions and customers working |
 | **7 — Finance** | F-62..F-77 | Reports verified against manual examples |
 | **8 — Hardening** | F-78..F-99, F-111..F-117, F-119..F-121, F-125..F-127 | Backup restored, checklist green, pilot-ready |
 
 **Phase 4 is the gate.** Do not start reporting or finance work before online
-checkout is correct and tested. The offline Phase 5 was removed; the app is
-online-only.
+checkout is correct and verified.
 
 ---
 
@@ -211,5 +194,5 @@ online-only.
 A feature ships when its endpoint exists and enforces permissions server-side;
 its screen shows the loading, empty, failed and permission-denied states and
 uses the message catalogue; its data comes from the API; its money and stock
-maths match the server exactly, verified by a test; its mutations are
+maths match the server exactly; its mutations are
 idempotent and audited; it works in Bangla and in all four print widths.

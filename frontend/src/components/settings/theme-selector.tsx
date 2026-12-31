@@ -4,9 +4,9 @@
  * The theme selector.
  *
  * **This actually changes the theme.** The app has a real mechanism
- * already — `public/theme-init.js` reads the `bunotiq-theme` key from
- * `localStorage` before the first paint and toggles the `dark` class on
- * the root, and the top bar's sun/moon toggle writes that same key.
+ * already — the root layout's bootstrap script reads the `bunotiq-theme`
+ * key from `localStorage` before the first paint and toggles the `dark`
+ * class on the root, and the top bar's sun/moon toggle writes that same key.
  *
  * The old selector held `useState("light")` and did nothing else, so
  * choosing "Dark" changed a border highlight for as long as the screen
@@ -40,7 +40,7 @@ const ICONS: Record<Theme, LucideIcon> = {
  * The theme in effect.
  *
  * With nothing stored, the operating system's preference wins — the
- * same rule `public/theme-init.js` applies, so the two never disagree.
+ * same rule the layout's bootstrap applies, so the two never disagree.
  */
 function currentTheme(): Theme {
   try {

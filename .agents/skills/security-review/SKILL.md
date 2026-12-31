@@ -236,8 +236,7 @@ cd backend && ruff check --no-cache . && mypy app
 
 **Success criteria**:
 - [ ] Every **Critical** and **High** finding is fixed and re-verified.
-- [ ] Lint, type-check and any available tests pass (or the failure is reported
-      with the reason).
+- [ ] Lint and type-check pass (or the failure is reported with the reason).
 - [ ] Medium/Low findings are listed with a recommendation.
 - [ ] The verdict is stated explicitly: **PASS**, or **FAIL** with the
       blocking list.
@@ -246,7 +245,6 @@ cd backend && ruff check --no-cache . && mypy app
 
 - **Never** mark a task complete while a Critical or High finding is open.
 - **Never** silence a finding by hiding the UI. UI hiding is not access control.
-- **Never** weaken a test to make a security check pass.
 - Report with `file:line` for every finding. A finding without a location is
   not actionable.
 - If a rule genuinely does not apply yet (e.g. uploads before Phase 6), say

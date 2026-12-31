@@ -30,8 +30,8 @@ logging module gains both keys as part of this wave.
 
 **`appearance_settings` is one row, and the palette is an override.**
 The theme already works: the top bar's toggle writes `bunotiq-theme` to
-`localStorage` and `public/theme-init.js` reads it before the first
-paint. What was missing was the **palette** — the colours that are
+`localStorage` and the root layout's bootstrap script reads it before the
+first paint. What was missing was the **palette** — the colours that are
 compiled into `frontend/src/app/globals.css`. Those stay compiled in,
 because the build must not depend on a database to be legible. The
 table holds the shop's **override**, and the endpoint's answer is

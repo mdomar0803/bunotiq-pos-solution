@@ -30,7 +30,7 @@ loses money or loses the receipt:
 - **The rate is a ratio and the rate is provisional.** `0.1500` is 15%,
   at the column's own scale (`NUMERIC(7,4)`). DEC-7 leaves the rate
   pending the pilot pharmacy, so nothing here invents one: an empty
-  table resolves every sale to zero tax, which is a valid, tested
+  table resolves every sale to zero tax, which is a valid
   configuration.
 """
 

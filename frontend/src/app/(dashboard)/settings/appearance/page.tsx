@@ -6,8 +6,8 @@
  * **The theme is real, and the colours are real too.**
  *
  * The theme works, because the app already has the mechanism:
- * `public/theme-init.js` reads the `bunotiq-theme` key before the first
- * paint, and the top bar's sun/moon toggle writes it. The selector
+ * the root layout's bootstrap script reads the `bunotiq-theme` key before
+ * the first paint, and the top bar's sun/moon toggle writes it. The selector
  * below writes the **same** key, so the two agree.
  *
  * The colours come from `GET /api/v1/settings/appearance`, which holds

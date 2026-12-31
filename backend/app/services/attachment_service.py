@@ -96,7 +96,7 @@ def attachment_root() -> Path:
     """The directory the attachment bytes live in.
 
     Read from the settings on **every** call rather than captured at import
-    time, so a test that overrides the setting is honoured.
+    time, so an override of the setting is honoured.
     """
     from app.config import app_settings
 

@@ -12,7 +12,7 @@ The Catalogue group (data-dictionary §5):
   reference vocabulary. Soft-deleted rather than removed.
 - `tax_rules` — the tax configuration. Created **empty**: DEC-7's rate is
   provisional pending the pilot pharmacy, and an empty table resolves to
-  zero tax, which is a valid tested configuration. The POS hardcodes
+  zero tax, which is a valid valid configuration. The POS hardcodes
   `TAX_RATE = 0.1` today and ignores this table entirely (F-33).
 - `medicines` — the medicine master.
 - `medicine_barcodes` — the barcode numbers a medicine answers to.
@@ -296,7 +296,7 @@ def _create_tax_rules() -> None:
 
     Created but **not seeded**. The default rate is DEC-7's, and DEC-7's rate
     is provisional pending the pilot pharmacy. An empty table resolves to
-    zero tax, which is a valid tested configuration (database-planning §6).
+    zero tax, which is a valid valid configuration (database-planning §6).
     """
     op.create_table(
         "tax_rules",

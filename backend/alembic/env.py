@@ -21,7 +21,7 @@ config = context.config
 #
 # Overriding the URL unconditionally would make the caller's choice
 # meaningless — the migrations would run against the development database
-# while the caller believed they were running against the test one.
+# while the caller believed they were running against another one.
 _configured_url = config.get_main_option("sqlalchemy.url", None)
 if not _configured_url or "user:pass@" in _configured_url:
     config.set_main_option("sqlalchemy.url", db_settings.DATABASE_URL)

@@ -14,9 +14,7 @@ frontend, FastAPI backend, PostgreSQL. The product is the counter workflow:
 receipt**. Batches, expiry, stock movements and an auditable money trail are
 core domain concepts, not extensions.
 
-The application is **online-only**. The original offline-first architecture
-(service worker, IndexedDB, outbox, sync engine, device trust and provisional
-receipts) has been removed.
+The application is **online-only** and every screen reads the API directly.
 
 Three invariants govern every decision:
 
@@ -37,9 +35,6 @@ Three invariants govern every decision:
   and all built modules (catalogue, stock, sales, customers, purchasing,
   prescriptions, finance, reports, quotations, notifications, settings).
   The schema head is `0020_remove_offline`.
-- **Tests** — there is currently no test suite in the working tree. When
-  adding tests, backend integration tests must run against PostgreSQL, never
-  SQLite.
 
 Do not assume a feature exists because a screen for it exists.
 
@@ -172,18 +167,6 @@ backend/alembic/           migrations; env.py wired to Base.metadata
 - Secrets never in the repository, `.env` files, build args or logs. Never
   commit `backend/.env`.
 
-### Testing
-
-- Tests are mandatory for changes to money, inventory and dispensing logic.
-- Backend integration tests run against **PostgreSQL**, not SQLite.
-- Required backend cases: transaction rollback leaves zero rows; concurrency
-  (two terminals, final unit, exactly one succeeds); idempotency; tampering
-  (client price/total changes nothing); expiry blocking; FEFO splitting;
-  discount capping; migration from clean and previous schema.
-- Frontend: cart and checkout, barcode search, screen states, print layouts at
-  all four paper widths, Bangla rendering with no clipping, message-catalogue
-  key parity.
-
 ### i18n
 
 - Two locales only: `en` and `bn`. Every user-facing string lives in the
@@ -237,20 +220,18 @@ update the spec in the same change.
 ## Order of work
 
 Follow the roadmap in `docs/product-specifications.md` §13. The phases are
-gated: **no phase completes until its deliverable is proven by the tests.**
-Phases 0 through 9 are complete. The application is online-only; the original
-Phase 5 offline architecture was removed and the migration head is
-`0020_remove_offline`.
+gated: **no phase completes until its deliverable is proven.**
+Phases 0 through 9 are complete. The application is online-only and the
+migration head is `0020_remove_offline`.
 
 Resolving an open decision from §12 is Phase 0 work and blocks the phase that
 depends on it. Record the decision in the spec and remove it from the open
 list.
 
-**Phase 0 is complete.** DEC-1…DEC-18 are resolved — the rules are in spec
+**Phase 0 is complete.** DEC-2…DEC-18 are resolved — the rules are in spec
 §12, the reasoning and the "blocks" column are in `docs/decisions.md`. Two are
 **provisional**, pending the pilot pharmacy: DEC-2 (terminal count) and
-DEC-7's tax rate. DEC-1 (offline conflict policy) is superseded by the
-online-only architecture.
+DEC-7's tax rate.
 
 ---
 

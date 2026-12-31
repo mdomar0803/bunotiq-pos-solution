@@ -6,8 +6,7 @@ pharmacy.
 **Version:** 2.2 · **Updated:** 31 December 2026
 
 This guide takes a shop from an empty machine to a working till using the
-current repository structure. The application is **online-only**: there is no
-offline cache, local sale queue, service worker or device registration.
+current repository structure. The application is **online-only**.
 
 ---
 
@@ -21,9 +20,9 @@ Three parts run on one local machine:
 | **Backend** | FastAPI + Uvicorn | API under `/api/v1`, sessions, RBAC, business rules. |
 | **Frontend** | Next.js 16 | The browser UI, served on the same origin or behind a local proxy. |
 
-There are no Docker or `infra/` files in the current tree. The API is started
-with `uvicorn app.main:app`; the frontend with `npm run dev` for local
-development or `npm run build` / `npm run start` for a built install.
+The API is started with `uvicorn app.main:app`; the frontend with
+`npm run dev` for local development or `npm run build` / `npm run start` for
+a built install.
 
 ### What you need before you start
 
@@ -136,7 +135,7 @@ alembic upgrade head
 ```
 
 The migration head is `0020_remove_offline`. It is safe on a clean database
-and upgrades an older database to the online-only schema.
+and upgrades an older database to the current schema.
 
 ### 4.3 Create the owner account
 
@@ -225,7 +224,7 @@ older than 30 days.
    the shop charges zero tax until a default sales rule is created.
 3. Add the reference data and real medicines in **Inventory**.
 4. Add staff on **Staff** and assign roles.
-5. Ring up one test sale, print the receipt, then void it so it does not
+5. Ring up one sample sale, print the receipt, then void it so it does not
    remain in the books.
 6. Run `python -m app.cli backup` and `python -m app.cli verify-backup`, then
    confirm the off-machine copy exists.
@@ -241,7 +240,7 @@ older than 30 days.
 | The API will not start | Is `SECRET` set? Are the `DATABASE_*` values correct? Check the startup log. |
 | Sign-in fails | Is the owner created? Is the account active? Is the clock correct? |
 | The database is unreachable | Is PostgreSQL running locally? Does the role/password match `backend/.env`? |
-| The screen says the server cannot be reached | Check the API process and the same-origin `/api` route. There is no offline mode to fall back to. |
+| The screen says the server cannot be reached | Check the API process and the same-origin `/api` route. |
 | The receipt does not print | Check the browser print dialog, selected printer and paper size. |
 | The audit trail does not verify | Do not rebuild it blindly. Read the trail first; use the runbook §6.4. |
 
@@ -258,7 +257,7 @@ older than 30 days.
 | `backend/alembic/versions/` | Migrations, head `0020_remove_offline` |
 | `frontend/src/app/` | Next.js routes |
 | `frontend/src/lib/api/client.ts` | Shared browser API client |
-| `frontend/public/` | `favicon.svg`, `theme-init.js` |
+| `frontend/public/` | `favicon.svg` |
 
 ---
 
@@ -273,6 +272,6 @@ older than 30 days.
 - [ ] Backup, verify and restore drill pass
 - [ ] Off-machine backup destination contains a generation
 - [ ] Pharmacy profile, business, invoice, tax and payment settings set
-- [ ] Test sale completed and voided
+- [ ] Sale completed and voided
 - [ ] Staff trained on sign-in, till, returns, stock and what to do when the
   network is down

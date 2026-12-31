@@ -53,8 +53,8 @@ const nextConfig: NextConfig = {
   // `/api/*` to the API and every call would hit the frontend's own 404. This
   // rewrite is that route for local development: the browser still sees one
   // origin, so the session cookie stays first-party and no CORS is involved.
-  // In production the reverse proxy owns `/api/*` (`infra/Caddyfile`) before a
-  // request ever reaches the frontend, so this is not part of the deployed
+  // In production the reverse proxy owns `/api/*` before a request ever
+  // reaches the frontend, so this is not part of the deployed
   // path. `127.0.0.1` rather than `localhost`, because the API binds IPv4.
   ...(isDevelopment
     ? {

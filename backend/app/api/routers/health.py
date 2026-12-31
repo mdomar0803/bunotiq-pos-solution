@@ -56,9 +56,9 @@ async def readiness(response: Response) -> dict[str, Any]:
 
     **A schema mismatch is reported here too.** The process is up, but it
     is not serving, because the code and the database disagree about the
-    shape of the data. The orchestrator takes the container out of the
-    load balancer on a `503`, and the operator sees which dependency is
-    at fault.
+    shape of the data. A load balancer takes the instance out of
+    rotation on a `503`, and the operator sees which dependency is at
+    fault.
     """
     from app.main import schema_status
 

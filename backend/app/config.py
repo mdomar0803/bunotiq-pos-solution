@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-AppEnv = Literal["development", "test", "production"]
+AppEnv = Literal["development", "production"]
 
 _base_config = SettingsConfigDict(
     env_file="./.env",
@@ -287,8 +287,8 @@ class LoggingSettings(BaseSettings):
     """Structured logging configuration.
 
     `LOG_JSON=true` emits one JSON object per line, which is what the
-    container runtime and the log collector want. `false` emits a
-    human-readable console line for a developer's terminal.
+    log collector wants. `false` emits a human-readable console line
+    for a developer's terminal.
     """
 
     LOG_LEVEL: Literal["debug", "info", "warning", "error", "critical"] = "info"

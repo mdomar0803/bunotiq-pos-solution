@@ -4,7 +4,7 @@
  * **The PHI fields are optional here for a reason.** The server omits
  * them entirely — absent, not `null` — for a reader without
  * `prescriptions.clinical_notes.view`. The frontend must therefore
- * **test for the key's presence**, not for a value: a `null` means "the
+ * **check for the key's presence**, not for a value: a `null` means "the
  * reader may see the notes and there are none", and an absent key means
  * "the reader may not see the notes at all" (DEC-9).
  */

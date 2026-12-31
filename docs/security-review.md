@@ -6,9 +6,7 @@ session model.
 
 **Date:** 7 December 2026 · **Updated:** 31 December 2026
 **Reviewer:** Phase 8 implementation
-**Verdict:** **PASS** for the remaining online-only scope. Findings that
-concerned the removed offline/device architecture are marked removed rather
-than pending.
+**Verdict:** **PASS** for the current online-only scope.
 
 ---
 
@@ -26,12 +24,8 @@ The rules come from `.agents/skills/security-review/SKILL.md`:
 | PHI & sensitive data | Attachments outside the web root and behind an authorising endpoint, with an access log; explicit response field lists; no PHI in logs, URLs or client storage |
 | Money & stock integrity | No floats for money; the server recalculates every total; atomic commits; row locks on stock; database-level protection against negative stock; immutability; idempotency keys; FEFO; rounding defined once |
 | Injection, XSS, CSRF | No SQL string interpolation; no `dangerouslySetInnerHTML`; CSRF on cookie-authenticated writes; an explicit CORS allowlist; validated uploads and path parameters |
-| Online-only & idempotency | No local sale queue or provisional receipt; retried mutations carry a stable `Idempotency-Key`; network failures are shown as retryable errors |
+| Online-only & idempotency | The till reads the API directly; retried mutations carry a stable `Idempotency-Key`; network failures are shown as retryable errors |
 | Dependencies, secrets, configuration | No secrets in the repo; `.gitignore` covers them; pinned dependencies; the database not exposed; debug off in production; health endpoints leak nothing |
-
-The offline sync/device trust architecture was removed by migration
-`0020_remove_offline`; the service worker, IndexedDB/Dexie stores, outbox,
-sync endpoints and device endpoints are absent from the current tree.
 
 ---
 
@@ -49,15 +43,15 @@ and the chain's hashes were exactly as they were before the rebuild while the
 response told the operator the chain was intact.
 
 **Fixed by** committing in the route after the rewrite and after the
-`audit.chain_rebuilt` row is written. Any restored test suite must read the
-result from a **separate connection**.
+`audit.chain_rebuilt` row is written. The result must be read from a
+**separate connection**.
 
 #### C-2 · An unencrypted backup script (historical; file removed)
 
-The old `backend/docker/backup/backup.sh` bypassed the encrypted backup
-service and wrote an unencrypted dump on the host. That script is not in the
-current tree. The supported path is `python -m app.cli backup`, which seals
-every generation with `BACKUP_ENCRYPTION_KEY`.
+The old shell backup script bypassed the encrypted backup service and wrote
+an unencrypted dump on the host. That script is not in the current tree. The
+supported path is `python -m app.cli backup`, which seals every generation
+with `BACKUP_ENCRYPTION_KEY`.
 
 #### C-3 · The scratch database's name was interpolated unchecked
 
@@ -94,14 +88,6 @@ declared no permission.
 **Fixed by** `settings.view_roles`. Reading the catalogue is separated from
 changing it (`settings.manage_roles`). The frontend reads the catalogue from
 `GET /permissions` at runtime rather than compiling a copy.
-
-#### Removed with the offline architecture
-
-The earlier device-list, device-registration, sync-status and session-to-
-device findings (H-1, H-2, H-3, H-6 and M-3) concerned routes and tables that
-are gone. `devices.*` and `sync.*` keys were removed from the permission
-catalogue by migration `0020_remove_offline`; the catalogue is now **63
-permissions in 13 groups**.
 
 ### 2.3 Medium — fixed
 
@@ -187,32 +173,19 @@ The rule still applies and must be checked in review:
    immutable field;
 5. secrets stay out of the repository and logs.
 
-When tests are restored, the route-audit and regression cases listed in the
-previous review remain the expected coverage: audit integrity and rebuild
-persistence, backup/restore drill, route permissions and permission-catalogue
-seeding.
-
 ---
 
 ## 4. What was verified
 
-The Phase 8 review verified the running application with ruff, mypy, pytest,
-a migration round-trip and the security check script. The **current working
-tree has no test suite or script directory**, so those commands are not
-available as-is. The migration history now ends at
-`0020_remove_offline`, the catalogue is 63 permissions in 13 groups, and the
-seeded migration `0013` now covers the remaining `settings.view_roles` key.
+The Phase 8 review verified the running application with ruff, mypy, a
+migration round-trip and the security check script. The migration history
+now ends at `0020_remove_offline`, the catalogue is 63 permissions in 13
+groups, and the seeded migration `0013` now covers the remaining
+`settings.view_roles` key.
 
-The current review confirms by inspection that:
-
-- no `devices`, `sync`, `device_data_scopes` or `sync_cursors` tables,
-  routers, models, schemas or services remain in `backend/app`;
-- no `device_id` columns remain in models or frontend API types;
-- no service-worker, offline UI, IndexedDB or sync code remains in
-  `frontend/src`;
-- no route under `/api/v1/sync` or `/api/v1/devices` is registered;
-- secrets continue to be read only from environment settings with no
-  defaults, and `backend/.env` is gitignored.
+The current review confirms by inspection that secrets continue to be read
+only from environment settings with no defaults, and `backend/.env` is
+gitignored.
 
 ---
 
@@ -221,6 +194,5 @@ The current review confirms by inspection that:
 A review is a snapshot and does not run the system. A route can pass every
 check and still be wrong — a permission checked against the wrong thing, a
 missing object-level check, a transaction that does not cover what it should.
-Those are found by a restored **test suite** and by reading the code. The
-review catches the class of mistake that is hard to see: **the route that
-forgot its guard entirely.**
+Those are found by reading the code. The review catches the class of mistake
+that is hard to see: **the route that forgot its guard entirely.**

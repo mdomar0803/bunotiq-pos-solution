@@ -278,8 +278,6 @@
     font-weight: 600; display: grid; place-items: center;
   }
 
-  .flow-step.offline::before { border-color: var(--amber); color: var(--amber); }
-
   .flow-step h5 {
     margin: 3px 0 4px; font-size: 14px; font-weight: 650;
   }
@@ -440,11 +438,8 @@
     <div class="callout">
       <strong>Current state (31 December 2026).</strong> The frontend is wired
       against the real API and the backend is built through Phase 9. The
-      application is <strong>online-only</strong>: the offline-first
-      architecture (service worker, IndexedDB, outbox, sync engine, device
-      trust and provisional receipts) has been removed and migration
-      <code>0020_remove_offline</code> drops the related tables, columns and
-      permissions. These stories describe the online system as it is built.
+      application is <strong>online-only</strong>. These stories describe the
+      system as it is built.
     </div>
 
     <!-- ---------- HOW TO READ ---------- -->
@@ -984,7 +979,7 @@
       </ul>
     </div>
 
-    <h3>US-3.3 — As a customer, I want a receipt only after the sale is real, so that I am not handed a provisional document.</h3>
+    <h3>US-3.3 — As a customer, I want a receipt only after the sale is real, so that I am handed a genuine invoice.</h3>
 
     <div class="story">
       <div class="as-a"><b>As a</b> customer,</div>
@@ -994,7 +989,7 @@
       <ul class="ac">
         <li>The receipt is rendered from <code>GET /api/v1/sales/{id}/receipt</code>.</li>
         <li>Every money figure is the server's string value, and the lines are the sale's snapshots.</li>
-        <li>There is no provisional receipt and no local reference in the current application.</li>
+        <li>The receipt carries the final server-minted invoice number.</li>
       </ul>
 
       <ul class="chips">
@@ -1014,7 +1009,7 @@
       <li class="flow-step">
         <span class="screen">shop process</span>
         <h5>Switch to paper</h5>
-        <p>Staff record the sale on paper and tell the manager. There is no outbox and no provisional receipt to issue.</p>
+        <p>Staff record the sale on paper and tell the manager.</p>
       </li>
       <li class="flow-step">
         <span class="screen">/sales/pos</span>
@@ -1783,7 +1778,7 @@
 
     <p>
       All ten epics as one sequence. The bold row is the gate — nothing
-      downstream is built until online checkout is correct and tested.
+      downstream is built until online checkout is correct and verified.
     </p>
 
     <div class="tbl-wrap">
@@ -1942,10 +1937,10 @@
         </thead>
         <tbody>
           <tr><td><code>docs/product-specifications.md</code></td><td>The counter workflow, the three invariants, the domain model, the API contract, the eight UI states, §16's known gaps, and the §11 acceptance criteria</td></tr>
-          <tr><td><code>docs/decisions.md</code></td><td>DEC-1…DEC-40 — the settled rules behind FEFO override authority, discount authority, clinical-note access, credit, the register session, numbering and refunds (DEC-1 and DEC-31 are superseded by the online-only removal)</td></tr>
+          <tr><td><code>docs/decisions.md</code></td><td>DEC-2…DEC-40 — the settled rules behind FEFO override authority, discount authority, clinical-note access, credit, the register session, numbering and refunds</td></tr>
           <tr><td><code>docs/features-planning.md</code></td><td>The F-01…F-129 feature list — the work each story is measured against</td></tr>
           <tr><td><code>docs/database-planning.md</code></td><td>The current 68-table online schema, the reference-number schemes, the immutability tiers and where each decision lands in the data model</td></tr>
-          <tr><td><code>.agents/skills/pos-checkout/</code></td><td>The normative checkout sequence, the pricing authority rule and the five required tests</td></tr>
+          <tr><td><code>.agents/skills/pos-checkout/</code></td><td>The normative checkout sequence and the pricing authority rule</td></tr>
           <tr><td><code>.agents/skills/i18n-bangla/</code></td><td>The catalogue discipline, the codes-not-prose rule, BDT formatting and the Bangla typography requirements</td></tr>
           <tr><td><code>.agents/skills/security-review/</code></td><td>Argon2id, opaque sessions, server-side RBAC, PHI handling and the money-and-stock integrity checks</td></tr>
           <tr><td><code>frontend/src/</code></td><td>The 59 real routes and the nav tree these stories are mapped onto</td></tr>

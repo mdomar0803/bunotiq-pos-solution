@@ -10,7 +10,7 @@
  * never decides for itself what may be seen.
  *
  * The PHI fields are **absent** from the payload when the reader may
- * not see them, and **null** when they may. The test is the key's
+ * not see them, and **null** when they may. The check is the key's
  * presence, the same as on the details page.
  */
 

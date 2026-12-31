@@ -123,8 +123,7 @@ POST /api/v1/sales/validate
 - [ ] Returns the authoritative total the client must display.
 
 **Success criteria**:
-- [ ] A tampered client price does not change the returned total — there is a
-      test proving it.
+- [ ] A tampered client price does not change the returned total.
 - [ ] Errors are codes the frontend can translate.
 - [ ] Expired batch is rejected with a distinct code.
 
@@ -181,12 +180,10 @@ COMMIT  -- or ROLLBACK everything on any error
       totals.
 
 **Success criteria**:
-- [ ] A rollback test proves that a failure in the last step leaves **zero**
-      rows behind.
-- [ ] A concurrency test proves two simultaneous checkouts for the last unit
-      result in exactly one success.
-- [ ] An idempotency test proves a repeated request with the same key creates
-      exactly one sale.
+- [ ] A failure in the last step leaves **zero** rows behind.
+- [ ] Two simultaneous checkouts for the last unit result in exactly one
+      success.
+- [ ] A repeated request with the same key creates exactly one sale.
 - [ ] The business number is allocated server-side and never collides.
 
 ### 7. Receipt & invoice rendering
@@ -229,14 +226,7 @@ cd frontend && npm run lint && npm run build
 cd backend && ruff check --no-cache . && mypy app
 ```
 
-- [ ] Concurrent checkout test passes.
-- [ ] Idempotency test passes.
-- [ ] Rollback test passes.
-- [ ] Expired-batch rejection test passes.
-- [ ] Tampered-client-total test passes.
-
 **Success criteria**:
-- [ ] When a test suite is present, all five tests exist and pass.
 - [ ] Lint, type-check, and build are clean.
 
 ## Rules

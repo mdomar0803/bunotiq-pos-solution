@@ -5,8 +5,7 @@
 - Next.js 16, React 19, TypeScript 5, Tailwind CSS 4, shadcn/ui, lucide-react
 - Shared API client in `frontend/src/lib/api/client.ts`
 - Message catalogue in `frontend/src/lib/i18n/` (`en` and `bn`)
-- The application is **online-only** — no Dexie, IndexedDB, service worker,
-  outbox, sync engine or PWA shell
+- The application is **online-only**
 
 ## Backend Technology Stack
 
@@ -20,15 +19,11 @@
 - [x] 1. Project Feature Planning
 - [x] 2. Database Planning
 - [x] 3. Create the Frontend Design System
-- [x] 4. Resolve open decisions (spec §12, DEC-1..DEC-18) — recorded in
+- [x] 4. Resolve open decisions (spec §12, DEC-2..DEC-18) — recorded in
   `docs/decisions.md`; DEC-2 and DEC-7's rate remain provisional pending the
   pilot pharmacy
 - [x] 5. Finalise ERD, data dictionary and API contracts — `docs/database-erd.html`,
   `docs/data-dictionary.md`, `docs/api-contracts.md`
-- [x] 6. Remove the offline-first architecture — the application now runs
-  online only; migration `0020_remove_offline` removes the offline tables,
-  columns and permissions from existing databases
-
 ## Backend To-Do List
 
 - [x] 1. Set Up the Backend Project Structure
@@ -65,9 +60,6 @@
   - `pricing_service` owns the calculation order and rounds once.
   - Checkout is one transaction with row locks and rollback on failure.
   - Posted sales are corrected with new payment, void and return documents.
-- [x] 7. Phase 5 — Offline POS & sync: **removed**. The service worker,
-  IndexedDB/Dexie stores, outbox, sync engine, device trust, sync endpoints,
-  provisional receipts and offline UI are gone. The app is online only.
 - [x] 8. Phase 6 — Customers, purchases, prescriptions: customers and groups,
   customer ledger, suppliers, purchase orders, goods receipts creating batches,
   purchase returns, prescription line editor, dispensing linked to sale
@@ -107,10 +99,6 @@
   - `frontend/src/lib/i18n/en.json` and `bn.json` carry identical key sets;
     the active locale lives in browser local storage and in the staff profile.
   - `frontend/src/components/i18n/message-provider.tsx` provides `useMessages`.
-- [x] 5. Remove offline-only UI
-  - Removed `/settings/sync`, `/settings/devices`, the offline screen, sync
-    indicator, conflict list, provisional receipt, service worker registrar
-    and update prompt.
 
 ### Frontend Integration Sequence
 
@@ -122,8 +110,6 @@
 - [x] 6. Wire inventory read pages
 - [x] 7. Wire create and update forms with server validation
 - [x] 8. Build the POS flow against the online API
-- [x] 9. ~~Add IndexedDB and offline state~~ — removed; the app is online only
-- [x] 10. ~~Add visible sync status and stale-data indicators~~ — removed
 - [x] 11. Add report APIs and remove hardcoded dashboard metrics
 - [x] 12. Extract the message catalogue per module
 - [x] 13. Language switcher (`en` + `bn`) via `MessageProvider`

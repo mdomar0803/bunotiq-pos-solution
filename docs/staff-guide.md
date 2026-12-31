@@ -5,8 +5,7 @@
 **Scope:** the work. Selling, dispensing, receiving stock, taking money,
 and what to do when the network is down.
 
-**Updated:** 31 December 2026 — the application is online-only. There is no
-offline selling, provisional receipt, sync screen or device registration.
+**Updated:** 31 December 2026 — the application is online-only.
 
 > You do not need any technical knowledge to use this system. If a screen
 > says something you do not understand, this guide probably covers it.
@@ -349,8 +348,7 @@ A transfer has **two acts**, and the screen shows both:
 
 ## 5. When the network is down
 
-The application is **online-only**. Every screen reads the server directly;
-there is no offline copy of the catalogue, stock or customers.
+The application is **online-only**. Every screen reads the server directly.
 
 ### 5.1 What still works
 
@@ -372,9 +370,8 @@ there is no offline copy of the catalogue, stock or customers.
 4. When the connection returns, re-enter paper sales once through the normal
    till flow; check the invoice list first so nothing is entered twice.
 
-> There is **no provisional receipt and no local sale queue**. A sale is real
-> only after the server confirms it and the receipt shows the final invoice
-> number.
+> A sale is real only after the server confirms it and the receipt shows the
+> final invoice number.
 
 ---
 
@@ -483,9 +480,8 @@ your manager rather than borrowing somebody else's account.
 
 ## 8. Security and shared terminals
 
-There are no registered devices, device keys or offline permissions in the
-current system. The shop computer and terminal browsers are protected by
-normal account security:
+The shop computer and terminal browsers are protected by normal account
+security:
 
 - Each staff member signs in with their own account. Never share an account
   or leave a signed-in browser unattended.

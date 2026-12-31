@@ -561,11 +561,9 @@
         </p>
         <p class="lede">
           <strong>Online-only schema.</strong> This diagram reflects the
-          current model after migration <code>0020_remove_offline</code>:
+          current model at migration <code>0020_remove_offline</code>:
           <b>68 tables, 935 columns and 162 foreign keys</b>.
-          The devices, sync_operations, sync_cursors and device_data_scopes tables
-          and the device_id / local_sale_id / client_created_at columns have been
-          removed. The internal <code>audit_chain_state</code> and Alembic's
+          The internal <code>audit_chain_state</code> and Alembic's
           <code>alembic_version</code> remain outside this domain diagram.
         </p>
       </div>
@@ -623,7 +621,7 @@
     </section>
 
     <div class="foot">
-      <div>Generated from <code>docs/database-planning.md</code> §2 (table inventory) and §3 (table detail). Generated from the current model; offline tables and columns removed for the online-only schema.</div>
+      <div>Generated from <code>docs/database-planning.md</code> §2 (table inventory) and §3 (table detail). Generated from the current online-only model.</div>
       <div>Money is <code>NUMERIC(14,2)</code>, rates <code>NUMERIC(7,4)</code>, quantities <code>INTEGER</code> — whole units, never <code>float</code>. Primary keys are <code>UUID</code>. Reference numbers are server-minted from <code>number_sequences</code>.</div>
     </div>
   </main>
@@ -967,8 +965,8 @@
       "NN"
      ],
      "raw_attrs": "NN, DEFAULT `false`",
-     "purpose": "Stays false. DEC-1 chose bounded allowance, which prevents overselling without ever permitting negative stock",
-     "raw_purpose": "Stays `false`. DEC-1 chose bounded allowance, which prevents overselling without ever permitting negative stock",
+     "purpose": "Stays false. The database CHECK prevents overselling without ever permitting negative stock",
+     "raw_purpose": "Stays `false`. The database CHECK prevents overselling without ever permitting negative stock",
      "enum": []
     },
     {
@@ -1273,7 +1271,7 @@
      "enum": []
     }
    ],
-   "notes": "The hardcoded TAX_RATE = 0.1 was removed in Phase 6: the POS reads this table, and the table is written through /api/v1/tax-rules. The table is created empty and stays empty until the pilot sets a rule — an empty table resolves every sale to zero tax, which is a valid tested configuration. The default rate must be confirmed with the pilot pharmacy (DEC-7), so the seed must not assume 10%. A rule is deactivated, never deleted, and its code is immutable (DEC-35).",
+   "notes": "The hardcoded TAX_RATE = 0.1 was removed in Phase 6: the POS reads this table, and the table is written through /api/v1/tax-rules. The table is created empty and stays empty until the pilot sets a rule — an empty table resolves every sale to zero tax, which is a valid configuration. The default rate must be confirmed with the pilot pharmacy (DEC-7), so the seed must not assume 10%. A rule is deactivated, never deleted, and its code is immutable (DEC-35).",
    "indexes": "IDX (is_active, tax_type); partial UQ (code) WHERE is_active.",
    "constraints": "CHECK (rate >= 0 AND rate <= 1); CHECK (tax_type IN ('sales','exempt','purchase')); CHECK (effective_to IS NULL OR effective_to >= effective_from).",
    "relationships": "",
@@ -2261,7 +2259,7 @@
      "enum": []
     }
    ],
-   "notes": "The catalogue is 63 permissions in 13 groups: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and help 1. The canonical catalogue is backend/app/core/permissions.py; the seed validates every key against it. The devices.* and sync.* keys were removed by migration 0020_remove_offline.",
+   "notes": "The catalogue is 63 permissions in 13 groups: inventory 9, sales 10, purchases 5, customers 5, finance 5, reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2, notifications 2 and help 1. The canonical catalogue is backend/app/core/permissions.py; the seed validates every key against it.",
    "indexes": "UQ (permission_key); IDX (group_key).",
    "constraints": "",
    "relationships": "",

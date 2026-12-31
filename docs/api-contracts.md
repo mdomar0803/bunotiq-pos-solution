@@ -6,8 +6,7 @@ The **finalised** REST contract for `/api/v1`. Every endpoint, its permission,
 its request and response shape, and the machine-readable error codes it can
 return.
 
-**Status:** implemented for Phases 1–9. The API is **online-only**; the
-Devices and Sync groups were removed with the offline-first architecture.
+**Status:** implemented for Phases 1–9. The API is **online-only**.
 Live endpoints cover Access, Catalogue, Stock, Sales, Customers, Purchasing,
 Prescriptions, Finance, Reports, Notifications, Settings and Audit.
 
@@ -319,11 +318,9 @@ Permission keys are the catalogue in `backend/app/core/permissions.py`,
 seeded into the `permissions` table. The catalogue is **63 permissions in
 13 groups** (inventory 9, sales 10, purchases 5, customers 5, finance 5,
 reports 7, settings 6, prescriptions 6, dashboard 1, stock 4, audit_logs 2,
-notifications 2, help 1 = 63), with dotted snake_case keys. The `sync.*` and
-`devices.*` permissions were removed by migration `0020_remove_offline`
-with the offline-first architecture. The `audit_logs.verify` key belongs to
-the audit-trail hash chain; `notifications.view` belongs to the per-person
-inbox.
+notifications 2, help 1 = 63), with dotted snake_case keys. The
+`audit_logs.verify` key belongs to the audit-trail hash chain;
+`notifications.view` belongs to the per-person inbox.
 
 The Python module is the **canonical** catalogue and the only source of
 truth. The `permissions` table is seeded from it by migration (DEC-34).
@@ -546,14 +543,6 @@ runtime, so this costs the browser nothing.
 `PUT /roles/{id}/permissions` takes the full permission set and is **audited**
 (`role.permission_granted` / `role.permission_revoked`). A toggle takes effect
 on the **next request**, not after a re-login. A system role cannot be deleted.
-
-### 2.11 Devices (removed)
-
-The device registration, approval, revocation and key-rotation endpoints were
-removed with the offline-first architecture. Migration `0020_remove_offline`
-drops the `devices` table, the `sync.*` and `devices.*` permissions and the
-`device_id` columns on shared tables. There is no device trust or device-bound
-session in the online-only application.
 
 ### 2.12 Audit trail
 
@@ -1063,8 +1052,7 @@ them at once.
 `batch_id`, `quantity`, `unit_id`, the discount *intent*, the payment methods
 and the references are read. The server resolves everything else.
 
-A repeat of the same `Idempotency-Key` returns the original sale with `200`;
-there is no offline identifier or client timestamp on the checkout.
+A repeat of the same `Idempotency-Key` returns the original sale with `200`.
 
 **Response `201`**
 
@@ -2750,12 +2738,10 @@ session service enforce with:
 | `session_idle_timeout_minutes` | `session_service.resolve_session` |
 | `session_absolute_timeout_minutes` | `session_service.resolve_session` |
 
-**The endpoint cannot report a policy the server does not apply.** A test
-compares the reported figures against the constants themselves, and a
-second test feeds the reported minimum length to
-`validate_password_strength` and checks that one character shorter is
-refused and the minimum itself is not — so the number on the screen is
-the number the validator uses, not a copy of it that can drift.
+**The endpoint reports the policy the server applies.** The reported
+minimum length is the same constant `validate_password_strength` checks,
+so the number on the screen is the number the validator uses, not a copy
+of it that can drift.
 
 **The password change on the same screen is a separate, real endpoint.**
 `POST /api/v1/auth/password/change` (§2) records the security event and
@@ -2936,16 +2922,6 @@ refused would be a lie about the till's configuration.
 
 ---
 
-## 13. Devices and sync (removed)
-
-This section documented the Phase 5 offline sync contract. The
-offline-first architecture has been removed: there are no devices, device
-keys, sync push/pull/status/conflicts endpoints, outbox operations or
-offline stock allowances. Migration `0020_remove_offline` drops the related
-tables, columns and permissions from existing databases.
-
----
-
 ## 14. Audit and health
 
 ### 14.1 `GET /api/v1/audit-logs`
@@ -3094,13 +3070,6 @@ and returns the original resource when the same key is repeated.
 | `idempotency_key` is reused on every retry of the same logical operation | Frontend; server stores it `UNIQUE` |
 | A network failure raises `network.unreachable` and the screen shows a retryable error | `frontend/src/lib/api/client.ts` |
 | The server is the deduplication point for every mutation | Server |
-| No local sale, provisional receipt, outbox or offline reference exists | Frontend |
-
-### 15.1 Provisional receipts (removed)
-
-There are no provisional receipts. Every receipt is rendered from the
-server's `GET /api/v1/sales/{id}/receipt` response and carries the final
-server-minted invoice number.
 
 ---
 
@@ -3127,11 +3096,11 @@ server-minted invoice number.
 | Item | Why | Where it is decided |
 |---|---|---|
 | The exact tax rate | DEC-7's rate is provisional pending the pilot pharmacy. The **treatment** is settled: tax resolves from `tax_rules` server-side, and an empty table resolves to zero tax | `docs/decisions.md` |
-| The number of POS terminals | DEC-2 is provisional; it no longer sizes an offline allowance | `docs/decisions.md` |
+| The number of POS terminals | DEC-2 is provisional | `docs/decisions.md` |
 | The Manager's discount ceiling above the group cap | DEC-6 settles the **authority**; the numeric maximum is a business setting, unset until the pilot sets it | `docs/decisions.md` |
 | Whether a purchase needs a second approver | **Settled in Phase 6: one approver.** `purchase_orders.approved_by` is a single column, so a two-person rule would need a workflow table the schema does not have. The revisit trigger is recorded in `docs/decisions.md` | `docs/decisions.md` (Phase 6) |
 | Attachment storage | **Settled in Phase 6: the backend filesystem**, under a new `ATTACHMENT_ROOT`, in a per-prescription subdirectory, with a **generated** filename. The bytes are served only through `GET /attachments/{id}/content`, which requires `prescriptions.view` and writes an audit row on every access. `prescription_attachments.stored_path` is the seam if object storage is adopted later | `docs/decisions.md` (Phase 6) |
-| The final permission catalogue | 63 keys in 13 groups after the Phase 2 corrections, the Phase 4 batch override, Wave 6's `notifications.view`, and the removal of the `sync.*`/`devices.*` keys in migration `0020_remove_offline` | Phase 2 (F-07) |
+| The final permission catalogue | 63 keys in 13 groups after the Phase 2 corrections, the Phase 4 batch override and Wave 6's `notifications.view` | Phase 2 (F-07) |
 
 ---
 
@@ -3252,8 +3221,8 @@ disagreed with itself — and its colour pickers could not be read back at
 all, because `ColorField` had no `onChange`.
 
 **The theme selector was always real and still is.** It writes the same
-`bunotiq-theme` key that `public/theme-init.js` reads and the top bar's
-sun/moon toggle writes. Only the **palette** was a gap, and only the
+`bunotiq-theme` key that the root layout's bootstrap script reads and the
+top bar's sun/moon toggle writes. Only the **palette** was a gap, and only the
 palette was changed.
 
 **The security gate was run again, and it found nothing.** The seven new
@@ -3353,8 +3322,7 @@ is marked `converted` and `converted_sale_id` names the sale.
 **The conversion needs the right to raise a sale.** Turning a quote into a
 sale is raising a sale, so it is gated on `sales.create` rather than
 `sales.manage_quotations`. A staff member who may work a quotation but
-may not ring one up can read the quote and cannot convert it — and the
-test proves both halves.
+may not ring one up can read the quote and cannot convert it.
 
 **The three stock documents were a missing endpoint, and it is now closed.**
 The tables, the models, the schemas, the services and the routes all
@@ -3421,9 +3389,9 @@ back as a **string**, because a money-shaped number that goes through
 conversion happens at the screen's edge and only there.
 
 **An empty list is a valid answer.** It means the shop has not
-configured a tax rate, and every sale resolves to zero tax — a valid,
-tested configuration rather than an error. Nothing invents a rate to
-fill the gap.
+configured a tax rate, and every sale resolves to zero tax — a valid
+configuration rather than an error. Nothing invents a rate to fill the
+gap.
 
 **The pharmacy-profile gap was a missing schema and a missing route, and
 it is now closed.** The `pharmacy_profile` table, model and migration have
@@ -3485,10 +3453,8 @@ someone typed into a form. The screen now reads the server's own answer
 and **offers no switch at all** — the policy is enforced in code, so a
 toggle that did nothing would be a lie.
 
-**The report cannot drift from the enforcement.** A test compares the
-reported figures against the constants, and a second test feeds the
-reported minimum length to the validator and checks that one character
-shorter is refused and the minimum itself is not. The number on the
+**The report cannot drift from the enforcement.** The reported figures
+come from the same constants the validator uses. The number on the
 screen is the number the validator uses.
 
 **The password change on that screen was always real and still is.**
@@ -3539,9 +3505,8 @@ medicine.
 **One gap was a missing seed rather than a missing endpoint.** Phase 8's
 security review added rights to the catalogue and found some were not
 seeded into the `permissions` table. Migration
-`0013_seed_view_permissions` seeds `settings.view_roles` and its grants
-(the `devices.view` key was later removed by `0020_remove_offline`). The
-catalogue and the seeded table now agree: 63 keys in 13 groups.
+`0013_seed_view_permissions` seeds `settings.view_roles` and its grants.
+The catalogue and the seeded table now agree: 63 keys in 13 groups.
 
 **Wave 6 hit the same seam a third time.** The contract named
 `notifications.view` for the inbox, but the catalogue held only
@@ -3583,8 +3548,7 @@ The contract is settled. The work it feeds:
    server-side sessions, and the committed secret is regenerated.~~ **Done.**
 3. ~~Create the Phase 1 models: `number_sequences`, `locations`,
    `business_settings`, `pharmacy_profile`, `audit_logs`.~~ **Done** —
-   `audit_logs` moves to Phase 2 with `staff_members` (the old `devices`
-   reference was removed with the offline architecture).
+   `audit_logs` moves to Phase 2 with `staff_members`.
 4. ~~**Import every new model in `backend/alembic/env.py`.**~~ **Done** —
    `alembic/env.py` imports `app.models`, and `alembic check` confirms the
    models and the migrations have not drifted.
@@ -3592,9 +3556,8 @@ The contract is settled. The work it feeds:
    **Done** — `0001_initial_schema`, hand-written to match the data
    dictionary exactly.
 6. ~~Prove the migration runs on a clean database **and** from the previous
-   schema version.~~ **Done** — the migration history includes
-   `0020_remove_offline` to upgrade existing databases to the online-only
-   schema.
+   schema version.~~ **Done** — the migration history upgrades existing
+   databases to the current schema.
 
 The endpoint order follows the roadmap in `docs/product-specifications.md` §13.
 **Phase 4 (the online POS slice) is the gate** — §5 is the contract that must

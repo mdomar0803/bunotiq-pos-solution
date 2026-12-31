@@ -23,7 +23,7 @@
  *
  * **An empty list is a valid answer.** It means the shop has not
  * configured a tax rate, and every sale resolves to zero tax — a valid,
- * tested configuration rather than an error.
+ * valid configuration rather than an error.
  */
 
 import { PageHeader } from "@/components/layout/page-header";

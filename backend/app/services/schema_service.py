@@ -32,9 +32,8 @@ def _versions_directory() -> Path:
     """The directory the migrations live in.
 
     Resolved from this file's own location rather than from the working
-    directory, because the working directory of a container running the
-    API is not the repository root and a path relative to it would not
-    be found.
+    directory, because the working directory of the API process is not
+    the repository root and a path relative to it would not be found.
     """
     return VERSIONS_DIRECTORY
 
