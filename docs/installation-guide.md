@@ -78,7 +78,15 @@ SECRET=replace-with-a-long-random-secret
 BACKUP_ENCRYPTION_KEY=replace-with-a-different-long-random-key
 
 # Same-origin LAN URL(s) of the frontend, comma-separated.
+# For Vercel/cross-origin hosting this is the deployed frontend origin,
+# e.g. https://bunotiq.vercel.app (no trailing slash).
 CORS_ORIGINS=http://127.0.0.1:3000
+
+# Cross-origin deployments (frontend and API on different sites, such as
+# Vercel calling an API on another domain) also set:
+# SESSION_COOKIE_SAMESITE=none
+# CSRF_COOKIE_SAMESITE=none
+# `Secure` is forced automatically when either is `none`.
 
 # Where prescription attachments are stored, outside the web root.
 ATTACHMENT_ROOT=./media/attachments
@@ -100,10 +108,41 @@ Notes:
 
 ### 3.2 Frontend API routing
 
-In development, `frontend/next.config.ts` rewrites `/api/*` to
-`http://127.0.0.1:8000/api/*`, so the browser sees one origin. For a built
-install, route `/api/*` to the FastAPI process through the same local
-reverse proxy or same-origin server so the session cookie stays first-party.
+There are two supported layouts:
+
+**Same origin (default).** In development, `frontend/next.config.ts` rewrites
+`/api/*` to `http://127.0.0.1:8000/api/*`, so the browser sees one origin. For
+a built install, route `/api/*` to the FastAPI process through the same local
+reverse proxy or same-origin server. Cookies stay first-party with
+`SameSite=Lax`.
+
+**Separate API origin (for example frontend on Vercel).**
+
+1. Deploy the API on HTTPS and remember its origin, for example
+   `https://api.your-pharmacy.com`.
+2. Backend environment:
+   - `APP_ENV=production`
+   - `CORS_ORIGINS=https://your-frontend.vercel.app` (comma-separate any
+     preview/custom domains; exact origins, no trailing slash)
+   - `SESSION_COOKIE_SAMESITE=none`
+   - `CSRF_COOKIE_SAMESITE=none`
+   - serve the API over HTTPS so the forced `Secure` cookies are accepted.
+3. Frontend environment (Vercel → Project → Settings → Environment Variables),
+   for Production and Preview:
+   - `NEXT_PUBLIC_API_BASE=https://api.your-pharmacy.com/api/v1`
+   - redeploy after changing it — Next.js inlines `NEXT_PUBLIC_*` values at
+     build time.
+4. The frontend's CSP automatically allows that exact API origin in
+   `connect-src` and `img-src`.
+
+On a different site (for example `*.vercel.app` calling a separate API
+domain), the cross-site cookies need `SameSite=None; Secure`. Where the
+frontend and API share a registrable domain (for example
+`app.example.com` and `api.example.com`), `SameSite=Lax` also works and is
+preferable; third-party cookie blocking in some browsers can otherwise
+interfere with the session cookie. Either way, the session cookie stays
+`HttpOnly`; the frontend receives the CSRF token in the login/session
+response body and keeps it in memory.
 
 ---
 

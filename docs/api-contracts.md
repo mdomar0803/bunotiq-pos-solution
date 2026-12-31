@@ -438,8 +438,11 @@ source of truth; the old alias module has been removed.
 }
 ```
 
-The session token is set as an `HttpOnly` cookie, never in the body. The
-session id **rotates on login**. A `login_attempts` row is written either way.
+The session token is set as an `HttpOnly` cookie, never in the body. The CSRF
+token is set in the readable `bunotiq_csrf` cookie and returned as
+`csrf_token` in the body, so a cross-origin frontend that cannot read the
+cookie can send it back in `X-CSRF-Token`. The session id **rotates on
+login**. A `login_attempts` row is written either way.
 
 **Errors:** `auth.invalid_credentials` (identical for a wrong password and an
 unknown identifier), `auth.account_disabled`, `auth.account_inactive`,
@@ -453,7 +456,9 @@ Deletes the `staff_sessions` row. Clearing the cookie is not logout.
 
 ### 2.3 `GET /api/v1/auth/session`
 
-**Permission:** authenticated · **Response `200`** — the same body as login.
+**Permission:** authenticated · **Response `200`** — the same body as login,
+including `csrf_token`. If the CSRF cookie was missing, the server sets a new
+one and returns the same value.
 
 Returns `401 auth.session_expired` when the session is gone, so the frontend
 can distinguish "signed out" from "network down".

@@ -9,7 +9,7 @@
  * "the reader may not see the notes at all" (DEC-9).
  */
 
-import { del, get, patch, post, upload } from "@/lib/api/client";
+import { API_BASE, del, get, patch, post, upload } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDate,
@@ -312,7 +312,7 @@ export function uploadAttachment(
 
 /** The bytes of one attachment. The URL is served with no caching. */
 export function attachmentContentUrl(attachmentId: string): string {
-  return `/api/v1/attachments/${attachmentId}/content`;
+  return `${API_BASE}/attachments/${attachmentId}/content`;
 }
 
 /** Remove an attachment and its bytes. */

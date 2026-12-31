@@ -48,6 +48,7 @@ class SessionInfo(BaseModel):
     role_keys: list[str]
     permissions: list[str]
     session_expires_at: datetime
+    csrf_token: str
     must_change_password: bool = False
 
 

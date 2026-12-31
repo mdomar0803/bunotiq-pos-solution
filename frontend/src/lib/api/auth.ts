@@ -3,16 +3,17 @@
  *
  * The session is an **opaque server-side token** in an `HttpOnly`
  * cookie. It is never in JavaScript's reach: `document.cookie` cannot
- * see it, so a cross-site script cannot steal it. The CSRF token *is*
- * readable — it has to be, because it is echoed back in a header — and
- * it is the double-submit half of the pair.
+ * see it, so a cross-site script cannot steal it. The CSRF token is
+ * returned in the login / session body and held in memory by the API
+ * client, because a cross-origin API's cookie is not readable from the
+ * frontend's origin.
  *
  * A wrong password and an unknown identifier produce **byte-identical**
  * answers, so this client cannot be used to find out which accounts
  * exist. The message is the server's, verbatim.
  */
 
-import { get, post } from "@/lib/api/client";
+import { get, post, setCsrfToken } from "@/lib/api/client";
 import type { IsoDateTime } from "@/lib/api/types";
 
 /** Who the caller is, and what they may do. */
@@ -25,6 +26,7 @@ export type SessionInfo = {
   role_keys: string[];
   permissions: string[];
   session_expires_at: IsoDateTime;
+  csrf_token: string;
   must_change_password: boolean;
 };
 
@@ -32,11 +34,10 @@ export type SessionInfo = {
  * The login answer.
  *
  * The session token is **not** here — the server sets it as an
- * `HttpOnly` cookie. The CSRF token is, and the client reads the
- * cookie of the same name rather than trusting this field, so that the
- * two halves cannot drift.
+ * `HttpOnly` cookie. The CSRF token is, and the client keeps it in
+ * memory for the `X-CSRF-Token` header.
  */
-export type LoginResult = SessionInfo & { csrf_token: string };
+export type LoginResult = SessionInfo;
 
 /**
  * Sign in.
@@ -45,16 +46,18 @@ export type LoginResult = SessionInfo & { csrf_token: string };
  * authentication enabled; the server asks for it by refusing the first
  * attempt.
  */
-export function login(input: {
+export async function login(input: {
   identifier: string;
   password: string;
   totp_code?: string | null;
 }): Promise<LoginResult> {
-  return post<LoginResult>("/auth/login", {
+  const result = await post<LoginResult>("/auth/login", {
     identifier: input.identifier,
     password: input.password,
     totp_code: input.totp_code ?? null,
   });
+  setCsrfToken(result.csrf_token);
+  return result;
 }
 
 /**
@@ -63,8 +66,12 @@ export function login(input: {
  * The server invalidates the session row; clearing the cookie alone is
  * not a sign-out.
  */
-export function logout(): Promise<void> {
-  return post<void>("/auth/logout");
+export async function logout(): Promise<void> {
+  try {
+    await post<void>("/auth/logout");
+  } finally {
+    setCsrfToken(null);
+  }
 }
 
 /**
@@ -72,12 +79,16 @@ export function logout(): Promise<void> {
  *
  * The server answers `401` when there is no session, so this is
  * `null` rather than a rejection in that case — "nobody is signed in" is
- * an answer, not an error.
+ * an answer, not an error. A live session also refreshes the in-memory
+ * CSRF token after a page reload.
  */
 export async function currentSession(): Promise<SessionInfo | null> {
   try {
-    return await get<SessionInfo>("/auth/session");
+    const result = await get<SessionInfo>("/auth/session");
+    setCsrfToken(result.csrf_token);
+    return result;
   } catch {
+    setCsrfToken(null);
     return null;
   }
 }

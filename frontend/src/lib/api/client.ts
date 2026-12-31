@@ -2,10 +2,34 @@
  * The API client.
  *
  * Every request carries the session cookie. Mutating requests also carry
- * the double-submit CSRF token from the readable cookie.
+ * the double-submit CSRF token.
+ *
+ * The API may live on the same origin (local development, same-origin
+ * deployment) or on another origin (`NEXT_PUBLIC_API_BASE`). On another
+ * origin `document.cookie` cannot see the API's CSRF cookie, so the token
+ * returned by `/auth/login` and `/auth/session` is kept in memory.
  */
 
-export const API_BASE = "/api/v1";
+function resolveApiBase(): string {
+  const raw = process.env.NEXT_PUBLIC_API_BASE?.trim();
+  if (!raw) return "/api/v1";
+
+  const trimmed = raw.replace(/\/+$/, "");
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const url = new URL(trimmed);
+      // A bare origin means the standard `/api/v1` prefix.
+      if (url.pathname === "" || url.pathname === "/") {
+        return `${url.origin}/api/v1`;
+      }
+    } catch {
+      // Fall through to the literal value; the request will fail visibly.
+    }
+  }
+  return trimmed;
+}
+
+export const API_BASE = resolveApiBase();
 
 /**
  * The name of the CSRF cookie the server sets.
@@ -16,6 +40,19 @@ export const API_BASE = "/api/v1";
  * the symptom reads like a permissions problem rather than a typo.
  */
 export const CSRF_COOKIE_NAME = "bunotiq_csrf";
+
+/**
+ * The CSRF token for this tab, learned from the login or session response.
+ *
+ * A cross-origin API's cookie belongs to the API's host, not the
+ * frontend's, so the browser's `document.cookie` cannot expose it here.
+ */
+let csrfToken: string | null = null;
+
+/** Replace the in-memory CSRF token (or clear it on sign-out). */
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
 
 /** An error the server returned, in the shape api-contracts §1.7 fixes. */
 export class ApiError extends Error {
@@ -48,7 +85,9 @@ function baseHeaders(extra?: HeadersInit): Headers {
   const headers = new Headers(extra);
 
   // The session cookie. `credentials: "include"` on the request carries it.
-  const csrf = readCookie(CSRF_COOKIE_NAME);
+  // The cookie is readable only when the API is same-origin; cross-origin
+  // uses the token held in memory from login / session.
+  const csrf = csrfToken ?? readCookie(CSRF_COOKIE_NAME);
   if (csrf) headers.set("X-CSRF-Token", csrf);
 
   return headers;
@@ -91,6 +130,34 @@ function buildUrl(
 }
 
 /**
+ * Re-learn the CSRF token from the server's current session.
+ *
+ * Another tab may have signed in again and rotated the CSRF cookie; the
+ * token this tab holds in memory is then stale. The first request is
+ * refused with `403 auth.csrf_failed` before the handler runs, so one
+ * retry with the fresh token is safe.
+ */
+async function refreshCsrfToken(): Promise<boolean> {
+  try {
+    const response = await fetch(buildUrl("/auth/session"), {
+      method: "GET",
+      credentials: "include",
+    });
+    if (!response.ok) return false;
+
+    const body = (await response.json().catch(() => null)) as {
+      csrf_token?: unknown;
+    } | null;
+    if (typeof body?.csrf_token !== "string") return false;
+
+    csrfToken = body.csrf_token;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * One request, answered with the raw `Response`.
  *
  * The body is **not** read here: some endpoints answer with something
@@ -103,6 +170,7 @@ async function fetchResponse(
   init: RequestInit & {
     query?: Record<string, string | number | boolean | undefined>;
   } = {},
+  retried = false,
 ): Promise<Response> {
   const { query, ...rest } = init;
   const url = buildUrl(path, query);
@@ -126,6 +194,16 @@ async function fetchResponse(
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     const error = (body as { error?: Record<string, unknown> } | null)?.error;
+
+    if (
+      !retried &&
+      response.status === 403 &&
+      error?.code === "auth.csrf_failed" &&
+      (await refreshCsrfToken())
+    ) {
+      return fetchResponse(path, init, true);
+    }
+
     throw new ApiError(
       response.status,
       (error?.code as string) ?? "unknown",

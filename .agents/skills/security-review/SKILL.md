@@ -66,7 +66,10 @@ Check every rule. Cite `file:line` for each pass/fail.
 - [ ] Sessions are **opaque server-side** rows in PostgreSQL, not self-signed
       JWTs. The token stored server-side is a **hash**, not the raw token.
 - [ ] Session cookies are `HttpOnly`, `Secure`, and `SameSite=Lax` or
-      `Strict`.
+      `Strict` — or `SameSite=None; Secure` only for a deliberately
+      cross-site frontend/API deployment, with explicit CORS/Origin
+      allowlists and the CSRF token carried in the login/session response
+      body.
 - [ ] Session identifier rotates on login **and** on privilege change.
 - [ ] Inactivity timeout and absolute expiry are both enforced server-side.
 - [ ] Sessions are revoked when a staff member is disabled, a role changes,

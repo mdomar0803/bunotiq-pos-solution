@@ -700,7 +700,10 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   SHA-1 or plaintext.
 - **Opaque server-side sessions** in PostgreSQL — not self-signed JWTs. The
   stored token is a **hash**, not the raw token.
-- Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax`.
+- Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax` by default. A
+  cross-site deployment (frontend and API on different registrable domains)
+  uses `SameSite=None; Secure`; the CSRF token then travels in the login and
+  session response bodies because the frontend cannot read the API's cookie.
 - Session id rotates on login **and** on privilege change.
 - Inactivity timeout and absolute expiry, enforced server-side. Default
   inactivity timeout **30 minutes**. The live figures are **read** by
@@ -756,8 +759,8 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - No SQL string interpolation — SQLAlchemy expressions or bound parameters only.
 - No `dangerouslySetInnerHTML` with user-controlled data.
 - CSRF protection for cookie-authenticated state-changing requests:
-  double-submit token plus `SameSite`. `Origin`/`Referer` validated where
-  relevant.
+  double-submit token plus `SameSite` (and CORS/Origin allowlist when the API
+  is on another origin). `Origin`/`Referer` validated where relevant.
 - File uploads validate content type, extension, size and filename.
   Filenames are never used as a path.
 - Path parameters are validated. No traversal via `../`.

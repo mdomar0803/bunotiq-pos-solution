@@ -118,7 +118,9 @@ class SecuritySettings(BaseSettings):
 
     # Cookie flags. `Secure` is forced on in production even if the environment
     # forgot to set it, because a session cookie without it is exposed on any
-    # plaintext hop.
+    # plaintext hop. A cross-origin frontend (for example Vercel calling an API
+    # on another site) sets `SESSION_COOKIE_SAMESITE=none`; browsers reject
+    # `SameSite=None` without `Secure`, so it is forced on in that case too.
     SESSION_COOKIE_NAME: str = "bunotiq_session"
     SESSION_COOKIE_SECURE: bool = False
     SESSION_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
@@ -133,7 +135,9 @@ class SecuritySettings(BaseSettings):
 
     # The CSRF token is issued at login: it travels in the response body and
     # in a readable (not `HttpOnly`) cookie, and the browser sends it back in
-    # the `X-CSRF-Token` header on every mutating request.
+    # the `X-CSRF-Token` header on every mutating request. A cross-origin
+    # frontend cannot read this cookie, so it uses the token from the login /
+    # session response body and sets `CSRF_COOKIE_SAMESITE=none`.
     CSRF_COOKIE_NAME: str = "bunotiq_csrf"
     CSRF_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 
@@ -161,8 +165,13 @@ class SecuritySettings(BaseSettings):
     @model_validator(mode="after")
     def _secure_cookie_in_production(self) -> SecuritySettings:
         # The settings classes stay independent of each other, so the
-        # production check reads the environment directly.
-        if os.getenv("APP_ENV", "development").lower() == "production":
+        # production check reads the environment directly. `SameSite=None`
+        # requires `Secure` in every browser, regardless of environment.
+        if (
+            os.getenv("APP_ENV", "development").lower() == "production"
+            or self.SESSION_COOKIE_SAMESITE == "none"
+            or self.CSRF_COOKIE_SAMESITE == "none"
+        ):
             object.__setattr__(self, "SESSION_COOKIE_SECURE", True)
         return self
 

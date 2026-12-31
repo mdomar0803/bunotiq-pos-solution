@@ -14,8 +14,12 @@ Open [http://localhost:3000](http://localhost:3000). The frontend calls the API
 on `/api/v1`. In development `next.config.ts` rewrites `/api/*` to the API on
 `http://127.0.0.1:8000`, so **the backend only needs to be running** — the
 browser still sees a single origin, so the session cookie stays first-party
-and no CORS is involved. In production the API and frontend must be served
-from the same origin; the `/api/*` path is routed to the FastAPI process.
+and no CORS is involved.
+
+For a separately hosted API (for example a Vercel frontend calling an API on
+another domain), set `NEXT_PUBLIC_API_BASE` — see `frontend/.env.example`.
+By default, same-origin production relies on the `/api/*` path being routed to
+the FastAPI process.
 
 Other scripts:
 
@@ -96,6 +100,7 @@ The design tokens live in `src/app/globals.css`. Shared primitives are in
 - Security headers (`CSP`, `frame-ancestors`, `nosniff`, referrer and
   permissions policy) are configured in `next.config.ts`.
 - The session token is an `HttpOnly` cookie. The client never sees it, so
-  there is nothing in JavaScript's reach to steal. The CSRF token **is**
-  readable — it has to be, because it is echoed back in a header — and the
-  server checks it against the cookie it set.
+  there is nothing in JavaScript's reach to steal. The CSRF token is returned
+  in the login/session response body (and in a readable cookie when
+  same-origin), kept in memory by the API client, and checked by the server
+  against the cookie it set.

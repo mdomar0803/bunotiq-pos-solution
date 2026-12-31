@@ -228,10 +228,16 @@ async def logout(
     response.delete_cookie(
         security_settings.SESSION_COOKIE_NAME,
         path=security_settings.SESSION_COOKIE_PATH,
+        secure=security_settings.SESSION_COOKIE_SECURE,
+        httponly=True,
+        samesite=security_settings.SESSION_COOKIE_SAMESITE,
     )
     response.delete_cookie(
         security_settings.CSRF_COOKIE_NAME,
         path=security_settings.SESSION_COOKIE_PATH,
+        secure=security_settings.SESSION_COOKIE_SECURE,
+        httponly=False,
+        samesite=security_settings.CSRF_COOKIE_SAMESITE,
     )
     return response
 
@@ -243,6 +249,7 @@ async def logout(
 )
 async def current_session(
     request: Request,
+    response: Response,
     session: SessionDep,
     user: CurrentUser,
 ) -> dict[str, Any]:
@@ -251,6 +258,10 @@ async def current_session(
     The permission list is the effective set for this request. It is the
     frontend's hint for what to show; the server re-checks every request
     regardless.
+
+    The CSRF token is returned in the body as well as the cookie: a
+    cross-origin frontend cannot read the API's cookie, so it learns the
+    token here after a page reload.
     """
     token = request.cookies.get(security_settings.SESSION_COOKIE_NAME)
     session_row = None
@@ -263,6 +274,7 @@ async def current_session(
     csrf_token = request.cookies.get(security_settings.CSRF_COOKIE_NAME)
     if not csrf_token:
         csrf_token = generate_csrf_token()
+        _set_csrf_cookie(response, csrf_token)
 
     expires_at = session_row.expires_at if session_row else None
     return {
@@ -274,6 +286,7 @@ async def current_session(
         "role_keys": list(user.role_keys),
         "permissions": sorted(user.permissions),
         "session_expires_at": expires_at,
+        "csrf_token": csrf_token,
         "must_change_password": user.must_change_password,
     }
 
