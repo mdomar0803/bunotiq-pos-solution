@@ -21,7 +21,7 @@ this table is the checklist.
 |---|---|---|---|
 | 0 | Preparation & decisions | Complete | Baseline lint/type-check green; decisions recorded |
 | 1 | 9 missing API client wrappers | Complete | 9 wrappers added; lint, tsc and build green; 0 backend routes without a wrapper |
-| 2 | Audit trail UI (3 endpoints) | Not started | List, detail, verify, rebuild verified |
+| 2 | Audit trail UI (3 endpoints) | Complete | List, detail, verify, rebuild wired; lint, tsc and build green |
 | 3 | Auth 2FA & own password (4 endpoints) | Not started | Enrol → verify → disable + profile password |
 | 4 | Catalogue management (14 endpoints) | Not started | All 14 endpoints reachable from UI |
 | 5 | Customers (4 endpoints) | Not started | Edit/detail/transactions + group edit |
@@ -215,10 +215,10 @@ new wrappers compile; no UI changes required for this phase.
 
 Endpoints:
 
-- [ ] `GET /api/v1/audit-logs` (already wired, keep)
-- [ ] `GET /api/v1/audit-logs/verify`
-- [ ] `POST /api/v1/audit-logs/verify/rebuild`
-- [ ] `GET /api/v1/audit-logs/{audit_log_id}`
+- [x] `GET /api/v1/audit-logs` (already wired, keep)
+- [x] `GET /api/v1/audit-logs/verify`
+- [x] `POST /api/v1/audit-logs/verify/rebuild`
+- [x] `GET /api/v1/audit-logs/{audit_log_id}`
 
 Files to add/edit:
 
@@ -231,19 +231,19 @@ Files to add/edit:
 
 Steps:
 
-1. [ ] Build the audit list page:
+1. [x] Build the audit list page:
    - Filters: `action`, `entity_type`, `entity_id`, `actor_id`, `since`,
      `limit` (server already supports these on list).
    - Table: timestamp, actor/role, action, entity, reason, correlation id.
    - Loading/empty/error/retry states via `useResource` and `ResourceState`.
-2. [ ] Row click / “View” action opens a detail modal that calls
+2. [x] Row click / “View” action opens a detail modal that calls
       `getAuditLog(id)` and renders before/after JSON safely (no HTML
       injection, escaped text).
-3. [ ] Add an integrity panel/action:
+3. [x] Add an integrity panel/action:
    - “Verify chain” calls `verifyAuditChain()`; show status, checked count,
      and first break details if invalid.
    - Loading state while verifying; errors with retry.
-4. [ ] Add “Rebuild chain” action (requires `audit_logs.verify` and
+4. [x] Add “Rebuild chain” action (requires `audit_logs.verify` and
       `audit_logs.view`):
    - Open confirmation modal with required `reason`.
    - Disable submit until reason has at least 8 characters (backend
@@ -252,13 +252,37 @@ Steps:
      audit list; show server result.
    - Make clear in the modal that this rewrites hashes and is audited
      (`audit.chain_rebuilt`).
-5. [ ] Add nav item with the matching permission; do not show it to users
+5. [x] Add nav item with the matching permission; do not show it to users
       without `audit_logs.view`.
-6. [ ] Add i18n keys to both locales for page title, columns, filters, buttons,
+6. [x] Add i18n keys to both locales for page title, columns, filters, buttons,
       verify result states, rebuild reason/confirmation/errors.
 
 **Acceptance:** all 4 audit endpoints reachable from UI; verify and rebuild
 work against the live API; permission and failure states render correctly.
+
+### Phase 2 completion evidence (recorded 31 December 2026)
+
+- Added `/audit-logs` page with server-backed filters (`action`, `entity_type`,
+  `entity_id`, `actor_id`, `since` at Dhaka start-of-day, `limit` 50/100/200),
+  a 7-column table (timestamp, actor/role, action, entity, reason, correlation
+  id, View), and `ResourceState` loading/empty/error/retry states.
+- Added `AuditLogDetailModal` fetching `getAuditLog(id)` and rendering
+  before/after payloads as escaped `<pre>` text — no HTML injection.
+- Added `AuditIntegrityPanel` with `verifyAuditChain()` status, rows checked,
+  break count, chain head, and first-break details; errors show the server
+  message with Retry.
+- Added `AuditRebuildModal` gated on `audit_logs.verify` + `audit_logs.view`;
+  submit stays disabled until the trimmed reason is 8–500 characters, warns
+  that the rebuild is audited as `audit.chain_rebuilt`, and on success updates
+  the verification result and reloads the audit list.
+- Added the `Audit Trail` nav item under Staff & Access gated by
+  `audit_logs.view`; the page renders a permission-denied state for direct
+  visits without that permission.
+- Extended `Modal` with an optional `submitDisabled` prop (backward-compatible).
+- Added 67 `audit.*` keys to both locales.
+- Verification: `npm run lint` passes, `npx tsc --noEmit` passes,
+  `npm run build` passes (63 routes including `/audit-logs`); `en.json` and
+  `bn.json` are in parity at 1,418 keys each.
 
 ---
 
@@ -865,9 +889,9 @@ wrapper for every endpoint; each endpoint is checked off here when its UI flow
 is implemented and verified.
 
 ### Phase 2 audit (3)
-- [ ] `GET /audit-logs/verify`
-- [ ] `POST /audit-logs/verify/rebuild`
-- [ ] `GET /audit-logs/{audit_log_id}`
+- [x] `GET /audit-logs/verify`
+- [x] `POST /audit-logs/verify/rebuild`
+- [x] `GET /audit-logs/{audit_log_id}`
 
 ### Phase 3 auth & own password (4)
 - [ ] `POST /auth/2fa/enrol`

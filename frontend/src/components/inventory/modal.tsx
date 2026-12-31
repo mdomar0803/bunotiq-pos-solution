@@ -53,6 +53,8 @@ type ModalProps = {
   cancelLabel?: string;
   /** Renders the primary action. Set to false for read-only picker dialogs. */
   showSubmit?: boolean;
+  /** Disables the primary action until the form is valid or idle. */
+  submitDisabled?: boolean;
   /** Visual style of the cancel action. */
   cancelVariant?: "secondary" | "outline";
   size?: "sm" | "md" | "lg";
@@ -76,6 +78,7 @@ export function Modal({
   submitIcon,
   cancelLabel = "Cancel",
   showSubmit = true,
+  submitDisabled = false,
   cancelVariant = "outline",
   size = "sm",
   className,
@@ -232,7 +235,11 @@ export function Modal({
                 {cancelLabel}
               </ActionButton>
               {showSubmit ? (
-                <ActionButton variant="primary" type="submit">
+                <ActionButton
+                  variant="primary"
+                  type="submit"
+                  disabled={submitDisabled}
+                >
                   {submitIcon}
                   {submitLabel}
                 </ActionButton>

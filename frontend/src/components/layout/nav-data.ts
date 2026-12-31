@@ -356,6 +356,12 @@ export const navItems: NavItem[] = [
         permission: "settings.view_roles",
         icon: UserCog,
       },
+      {
+        label: "Audit Trail",
+        href: "/audit-logs",
+        permission: "audit_logs.view",
+        icon: ScrollText,
+      },
     ],
   },
   { label: "Notifications", icon: Bell, href: "/notifications", permission: "notifications.manage" },
