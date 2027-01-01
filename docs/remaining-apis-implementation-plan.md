@@ -29,7 +29,7 @@ this table is the checklist.
 | 7 | Prescriptions (7 endpoints) | Complete | Edit, dispensing history + detail, attachments list/upload/view/delete wired; lint, tsc and build green |
 | 8 | Purchasing (10 endpoints) | Complete | Supplier/PO/GRN/purchase/return detail + edit/create/post wired; lint, tsc and build green |
 | 9 | Quotations, roles, staff (6 endpoints) | Complete | Quotation edit, role edit, staff detail/edit/roles/reset wired; lint, tsc and build green |
-| 10 | Stock & stock documents (4 endpoints) | Not started | Movements + three document details |
+| 10 | Stock & stock documents (4 endpoints) | Complete | Movements ledger + adjustment/transfer/count detail modals; lint, tsc and build green |
 | 11 | Sales adjustments (3 endpoints) | Not started | Detail, void, return verified |
 | 12 | Settings, tax, reports CSV, health | Not started | Bank/tax/CSV/health verified |
 | 13 | Final verification & documentation | Not started | Coverage, parity, builds, smoke tests |
@@ -1053,10 +1053,10 @@ password values are not retained.
 
 Endpoints:
 
-- [ ] `GET /api/v1/stock/{batch_id}/movements`
-- [ ] `GET /api/v1/stock-adjustments/{adjustment_id}`
-- [ ] `GET /api/v1/stock-transfers/{transfer_id}`
-- [ ] `GET /api/v1/stock-counts/{count_id}`
+- [x] `GET /api/v1/stock/{batch_id}/movements`
+- [x] `GET /api/v1/stock-adjustments/{adjustment_id}`
+- [x] `GET /api/v1/stock-transfers/{transfer_id}`
+- [x] `GET /api/v1/stock-counts/{count_id}`
 
 Files to edit/add:
 
@@ -1070,27 +1070,77 @@ Files to edit/add:
 
 Steps:
 
-1. [ ] **Batch movements**:
+1. [x] **Batch movements**:
    - Add “Movements” action on stock/batch rows that have a batch id.
    - Modal calls `listBatchMovements(batchId, query)` and shows date, type,
      quantity in/out, reference/document, reason/note, running balance if
      returned.
    - Handle pagination/filter params supported by wrapper; empty/error states.
-2. [ ] **Adjustment detail**:
+2. [x] **Adjustment detail**:
    - Row click/View opens modal via `getStockAdjustment(id)`; show document
      number, location, reason, lines, quantities, status, created by/at.
-3. [ ] **Transfer detail**:
+3. [x] **Transfer detail**:
    - Row click/View opens modal via `getStockTransfer(id)`; show source/dest,
      lines, status, dispatch/receive timestamps.
    - Existing dispatch/receive actions remain; refresh detail/list after.
-4. [ ] **Count detail**:
+4. [x] **Count detail**:
    - Row click/View opens modal via `getStockCount(id)`; show count lines,
      counted vs expected/variance, status; keep post action and refresh both.
-5. [ ] Add i18n keys for modal titles/columns/labels and empty states.
+5. [x] Add i18n keys for modal titles/columns/labels and empty states.
 
 **Acceptance:** movement ledger opens per batch; each document type opens its
 detail modal and reflects mutations; existing create/dispatch/receive/post
 flows unchanged.
+
+### Phase 10 completion evidence (recorded 1 January 2027)
+
+- Added `components/inventory/stock-movement-ledger-modal.tsx` and a
+  **Movements** action on `/inventory/stock` and `/inventory/batches` rows. The
+  dialog calls `listBatchMovements(batchId, { page, page_size })` and renders
+  the append-only ledger: occurred time, movement type, signed quantity
+  change, balance before and after, reference type/number and note. Page sizes
+  of 25/50/100/200 page with Previous/Next because the endpoint returns a
+  plain list; loading, failed-with-retry and empty states are handled.
+- Added `components/inventory/stock-adjustment-detail-modal.tsx` and a **View**
+  action on `/inventory/adjustments`. The dialog fetches
+  `GET /stock-adjustments/{id}` and shows number, status, type, reason, reason
+  note, location, business date, total quantity/value, creator/approver and
+  each signed line with before/after balances, unit cost, value and note.
+- Added `components/inventory/stock-transfer-detail-modal.tsx` and a **View**
+  action on `/inventory/transfers`. The dialog fetches
+  `GET /stock-transfers/{id}` and shows source/destination, dates, dispatch and
+  receive timestamps, totals, notes and lines with ordered/received quantities
+  and line values. Dispatch (`draft`) and receive (`dispatched`/`in_transit`)
+  are available in the dialog when the caller holds `stock.transfer`; a
+  successful move reloads both the dialog and the list. The existing row
+  actions remain and reload the list as before.
+- Added `components/inventory/stock-count-detail-modal.tsx` and a **View**
+  action on `/inventory/counts`. The dialog fetches `GET /stock-counts/{id}`
+  and shows location, count date, counted/posted by and at, notes, lines with
+  expected, counted (or **Not counted** when the server returns `null`),
+  variance quantity/value, unit cost and note, plus variance totals. Post is
+  offered for `draft`/`counting` when the caller holds `stock.count`; a
+  successful post reloads both the dialog and the list. The existing row Post
+  action remains.
+- **Permissions mirrored and denied states added:** the stock, adjustments,
+  transfers and counts pages require `stock.view` to read and render a
+  permission-denied panel otherwise; mutation controls are gated on
+  `stock.adjust`, `stock.transfer` and `stock.count` respectively. Inventory
+  nav children for adjustments/transfers/counts now use `stock.view` so a
+  read-only role can open the detail screens. Batch movement actions appear
+  only with `stock.view`; the batches page itself keeps its catalogue access.
+- **Contract notes (no backend change):** all four wrappers already existed
+  with the exact response shapes; server quantities and money stay strings
+  formatted through `lib/format.ts`, and dispatch/receive/post use the
+  existing wrappers that mint `Idempotency-Key` per attempt. Unknown server
+  status/type/reference codes fall back to the raw code rather than a missing
+  key.
+- Added 63 keys to both `en.json` and `bn.json` for movement columns/types/
+  references, document detail labels, permission text and empty states; both
+  catalogues are in parity at 1,752 keys each and every new key is referenced.
+- Verification: all 4 Phase 10 endpoints have UI call sites; `npm run lint`
+  passes with no warnings, `npx tsc --noEmit` passes, `npm run build` passes
+  (65 routes).
 
 ---
 
@@ -1317,10 +1367,10 @@ is implemented and verified.
 - [x] `POST /staff/{staff_member_id}/reset-password`
 
 ### Phase 10 stock/documents (4)
-- [ ] `GET /stock/{batch_id}/movements`
-- [ ] `GET /stock-adjustments/{adjustment_id}`
-- [ ] `GET /stock-transfers/{transfer_id}`
-- [ ] `GET /stock-counts/{count_id}`
+- [x] `GET /stock/{batch_id}/movements`
+- [x] `GET /stock-adjustments/{adjustment_id}`
+- [x] `GET /stock-transfers/{transfer_id}`
+- [x] `GET /stock-counts/{count_id}`
 
 ### Phase 11 sales (3)
 - [ ] `GET /sales/{sale_id}`

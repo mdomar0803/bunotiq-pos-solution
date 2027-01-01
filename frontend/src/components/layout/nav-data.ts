@@ -119,19 +119,19 @@ export const navItems: NavItem[] = [
       {
         label: "Stock Adjustments",
         href: "/inventory/adjustments",
-        permission: "stock.adjust",
+        permission: "stock.view",
         icon: TriangleAlert,
       },
       {
         label: "Stock Transfers",
         href: "/inventory/transfers",
-        permission: "stock.transfer",
+        permission: "stock.view",
         icon: ArrowLeftRight,
       },
       {
         label: "Stock Counts",
         href: "/inventory/counts",
-        permission: "stock.count",
+        permission: "stock.view",
         icon: ClipboardCheck,
       },
       {

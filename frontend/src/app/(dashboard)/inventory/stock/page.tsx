@@ -24,7 +24,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, History, Lock } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -33,8 +33,10 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { ResourceState } from "@/components/ui/resource-state";
+import { StockMovementLedgerModal } from "@/components/inventory/stock-movement-ledger-modal";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listStock, type StockLevel } from "@/lib/api/stock";
 import { formatQuantity } from "@/lib/format";
@@ -48,18 +50,28 @@ function getStatus(row: StockLevel): StockStatus {
 
 export default function StockLevelsPage() {
   const { t, locale } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+  const canView = can("stock.view");
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [viewingBatch, setViewingBatch] = useState<{
+    id: string;
+    number: string;
+  } | null>(null);
 
   const stock = useResource<StockLevel[]>(
     () =>
-      listStock({
-        stock_status:
-          status === "all" ? undefined : (status as "in_stock" | "low" | "out_of_stock"),
-        page_size: 100,
-      }),
-    [status],
+      canView
+        ? listStock({
+            stock_status:
+              status === "all"
+                ? undefined
+                : (status as "in_stock" | "low" | "out_of_stock"),
+            page_size: 100,
+          })
+        : Promise.resolve([]),
+    [canView, status],
   );
 
   // The stock list has no `search` parameter, so the search here is
@@ -167,7 +179,62 @@ export default function StockLevelsPage() {
           </StatusBadge>
         ),
     },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (row) => (
+        <div className="flex justify-end">
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setViewingBatch({
+                id: row.batch.id,
+                number: row.batch.batch_number,
+              })
+            }
+          >
+            <History className="size-3.5" strokeWidth={1.9} />
+            {t("inventory.movements.action")}
+          </ActionButton>
+        </div>
+      ),
+    },
   ];
+
+  if (sessionLoading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.stock.title")}
+          description={t("inventory.stock.subtitle")}
+        />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.stock.title")}
+          description={t("inventory.stock.subtitle")}
+        />
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-panel px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("inventory.stock.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("inventory.stock.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -211,10 +278,18 @@ export default function StockLevelsPage() {
           columns={columns}
           rows={filtered}
           getRowKey={(row) => row.id}
-          minWidth="min-w-[980px]"
+          minWidth="min-w-[1120px]"
           emptyMessage={t("inventory.stock.empty")}
         />
       </ResourceState>
+
+      {viewingBatch ? (
+        <StockMovementLedgerModal
+          batchId={viewingBatch.id}
+          batchNumber={viewingBatch.number}
+          onClose={() => setViewingBatch(null)}
+        />
+      ) : null}
     </div>
   );
 }

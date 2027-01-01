@@ -21,7 +21,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Download, Eye, Lock, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -30,9 +30,11 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { ResourceState } from "@/components/ui/resource-state";
 import { NewAdjustmentModal } from "@/components/inventory/new-adjustment-modal";
+import { StockAdjustmentDetailModal } from "@/components/inventory/stock-adjustment-detail-modal";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import {
   ADJUSTMENT_TYPES,
@@ -44,18 +46,24 @@ import { cn } from "@/lib/utils";
 
 export default function StockAdjustmentsPage() {
   const { t, locale } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+  const canView = can("stock.view");
+  const canAdjust = can("stock.adjust");
 
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const adjustments = useResource<StockAdjustmentSummary[]>(
     () =>
-      listStockAdjustments({
-        adjustment_type: type === "all" ? undefined : type,
-        page_size: 100,
-      }),
-    [type],
+      canView
+        ? listStockAdjustments({
+            adjustment_type: type === "all" ? undefined : type,
+            page_size: 100,
+          })
+        : Promise.resolve([]),
+    [canView, type],
   );
 
   const filtered = useMemo(() => {
@@ -155,7 +163,57 @@ export default function StockAdjustmentsPage() {
         </StatusBadge>
       ),
     },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (row) => (
+        <div className="flex justify-end">
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() => setViewingId(row.id)}
+          >
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
+          </ActionButton>
+        </div>
+      ),
+    },
   ];
+
+  if (sessionLoading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.adjustments.title")}
+          description={t("inventory.adjustments.subtitle")}
+        />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.adjustments.title")}
+          description={t("inventory.adjustments.subtitle")}
+        />
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-panel px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("inventory.stock.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("inventory.stock.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -168,10 +226,15 @@ export default function StockAdjustmentsPage() {
               <Download className="size-4" strokeWidth={1.9} />
               {t("inventory.adjustments.export")}
             </ActionButton>
-            <ActionButton variant="primary" onClick={() => setModalOpen(true)}>
-              <Plus className="size-4" strokeWidth={2} />
-              {t("inventory.adjustments.new")}
-            </ActionButton>
+            {canAdjust ? (
+              <ActionButton
+                variant="primary"
+                onClick={() => setModalOpen(true)}
+              >
+                <Plus className="size-4" strokeWidth={2} />
+                {t("inventory.adjustments.new")}
+              </ActionButton>
+            ) : null}
           </>
         }
       />
@@ -205,16 +268,25 @@ export default function StockAdjustmentsPage() {
           columns={columns}
           rows={filtered}
           getRowKey={(row) => row.id}
-          minWidth="min-w-[1040px]"
+          minWidth="min-w-[1120px]"
           emptyMessage={t("inventory.adjustments.empty")}
         />
       </ResourceState>
 
-      <NewAdjustmentModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSaved={adjustments.reload}
-      />
+      {canAdjust ? (
+        <NewAdjustmentModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={adjustments.reload}
+        />
+      ) : null}
+
+      {viewingId ? (
+        <StockAdjustmentDetailModal
+          adjustmentId={viewingId}
+          onClose={() => setViewingId(null)}
+        />
+      ) : null}
     </div>
   );
 }

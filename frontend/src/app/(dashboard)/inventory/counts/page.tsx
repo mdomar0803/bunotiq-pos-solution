@@ -22,7 +22,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { ClipboardCheck, Plus } from "lucide-react";
+import { ClipboardCheck, Eye, Lock, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -31,9 +31,11 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
-import { ResourceState } from "@/components/ui/resource-state";
 import { NewCountModal } from "@/components/inventory/new-count-modal";
+import { StockCountDetailModal } from "@/components/inventory/stock-count-detail-modal";
+import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   listStockCounts,
@@ -48,19 +50,25 @@ const COUNT_STATUSES = ["draft", "counting", "posted", "cancelled"] as const;
 
 export default function StockCountsPage() {
   const { t, locale } = useMessages();
+  const { loading: sessionLoading, can } = useSession();
+  const canView = can("stock.view");
+  const canCount = can("stock.count");
   const { busy, error, run } = useAction();
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const counts = useResource<StockCountSummary[]>(
     () =>
-      listStockCounts({
-        status: status === "all" ? undefined : status,
-        page_size: 100,
-      }),
-    [status],
+      canView
+        ? listStockCounts({
+            status: status === "all" ? undefined : status,
+            page_size: 100,
+          })
+        : Promise.resolve([]),
+    [canView, status],
   );
 
   const filtered = useMemo(() => {
@@ -157,8 +165,16 @@ export default function StockCountsPage() {
       header: t("common.actions"),
       align: "right",
       cell: (row) => (
-        <div className="flex justify-end">
-          {row.status === "draft" || row.status === "counting" ? (
+        <div className="flex items-center justify-end gap-1.5">
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() => setViewingId(row.id)}
+          >
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
+          </ActionButton>
+          {canCount && (row.status === "draft" || row.status === "counting") ? (
             <ActionButton
               variant="outline"
               size="sm"
@@ -174,16 +190,52 @@ export default function StockCountsPage() {
     },
   ];
 
+  if (sessionLoading) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.counts.title")}
+          description={t("inventory.counts.subtitle")}
+        />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (!canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("inventory.counts.title")}
+          description={t("inventory.counts.subtitle")}
+        />
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-line bg-panel px-5 py-14 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-surface-soft text-faint">
+            <Lock className="size-5" strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <h2 className="text-[14px] font-semibold text-strong">
+            {t("inventory.stock.permission.title")}
+          </h2>
+          <p className="max-w-[55ch] text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("inventory.stock.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title={t("inventory.counts.title")}
         description={t("inventory.counts.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setModalOpen(true)}>
-            <Plus className="size-4" strokeWidth={2} />
-            {t("inventory.counts.new")}
-          </ActionButton>
+          canCount ? (
+            <ActionButton variant="primary" onClick={() => setModalOpen(true)}>
+              <Plus className="size-4" strokeWidth={2} />
+              {t("inventory.counts.new")}
+            </ActionButton>
+          ) : null
         }
       />
 
@@ -222,16 +274,27 @@ export default function StockCountsPage() {
           columns={columns}
           rows={filtered}
           getRowKey={(row) => row.id}
-          minWidth="min-w-[1040px]"
+          minWidth="min-w-[1120px]"
           emptyMessage={t("inventory.counts.empty")}
         />
       </ResourceState>
 
-      <NewCountModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        onSaved={counts.reload}
-      />
+      {canCount ? (
+        <NewCountModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={counts.reload}
+        />
+      ) : null}
+
+      {viewingId ? (
+        <StockCountDetailModal
+          countId={viewingId}
+          canPost={canCount}
+          onClose={() => setViewingId(null)}
+          onChanged={counts.reload}
+        />
+      ) : null}
     </div>
   );
 }

@@ -18,7 +18,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, History } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -27,18 +27,23 @@ import {
   type TableColumn,
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
+import { StockMovementLedgerModal } from "@/components/inventory/stock-movement-ledger-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listMedicines, listMedicineBatches, type Batch, type Medicine } from "@/lib/api/catalogue";
 import { formatCurrency, formatDate, formatQuantity } from "@/lib/format";
 
 export default function BatchesPage() {
   const { t, locale } = useMessages();
+  const { can } = useSession();
+  const canViewMovements = can("stock.view");
 
   const [medicineId, setMedicineId] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [viewingBatch, setViewingBatch] = useState<Batch | null>(null);
 
   const medicines = useResource<Medicine[]>(
     () => listMedicines({ page_size: 100, sort: "name" }),
@@ -147,6 +152,26 @@ export default function BatchesPage() {
           <StatusBadge tone="warning">{batch.status}</StatusBadge>
         ),
     },
+    ...(canViewMovements
+      ? [
+          {
+            header: t("common.actions"),
+            align: "right" as const,
+            cell: (batch: Batch) => (
+              <div className="flex justify-end">
+                <ActionButton
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setViewingBatch(batch)}
+                >
+                  <History className="size-3.5" strokeWidth={1.9} />
+                  {t("inventory.movements.action")}
+                </ActionButton>
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -212,12 +237,20 @@ export default function BatchesPage() {
               columns={columns}
               rows={shown}
               getRowKey={(batch) => batch.id}
-              minWidth="min-w-[860px]"
+              minWidth="min-w-[1000px]"
               emptyMessage={t("inventory.batches.empty")}
             />
           </ResourceState>
         </div>
       </ResourceState>
+
+      {viewingBatch ? (
+        <StockMovementLedgerModal
+          batchId={viewingBatch.id}
+          batchNumber={viewingBatch.batch_number}
+          onClose={() => setViewingBatch(null)}
+        />
+      ) : null}
     </div>
   );
 }
