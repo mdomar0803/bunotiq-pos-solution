@@ -14,9 +14,10 @@
  * that the stock is still there.
  *
  * **This screen is read-only.** It shows what the customer was told and
- * nothing else. The lifecycle moves live on the list, in the row's
- * menu, and they are offered there — and only there — where the
- * quotation's **status** is known.
+ * nothing else. A draft may be edited from here or from the list's row
+ * menu; the lifecycle moves live on the list, in the row's menu, and
+ * they are offered there — and only there — where the quotation's
+ * **status** is known.
  */
 
 import { Modal } from "@/components/inventory/modal";
@@ -52,11 +53,14 @@ type QuotationDetailModalProps = {
   /** The quotation's id, or null when the dialog is closed. */
   quotationId: string | null;
   onClose: () => void;
+  /** Opens the edit dialog for a draft quotation. */
+  onEdit?: (quotation: Quotation) => void;
 };
 
 export function QuotationDetailModal({
   quotationId,
   onClose,
+  onEdit,
 }: QuotationDetailModalProps) {
   const { t, locale } = useMessages();
 
@@ -91,7 +95,12 @@ export function QuotationDetailModal({
       ) : null}
 
       {record ? (
-        <QuotationBody record={record} locale={locale} onClose={onClose} />
+        <QuotationBody
+          record={record}
+          locale={locale}
+          onClose={onClose}
+          onEdit={onEdit}
+        />
       ) : null}
     </Modal>
   );
@@ -101,9 +110,15 @@ type QuotationBodyProps = {
   record: Quotation;
   locale: Locale;
   onClose: () => void;
+  onEdit?: (quotation: Quotation) => void;
 };
 
-function QuotationBody({ record, locale, onClose }: QuotationBodyProps) {
+function QuotationBody({
+  record,
+  locale,
+  onClose,
+  onEdit,
+}: QuotationBodyProps) {
   const { t } = useMessages();
 
   return (
@@ -242,7 +257,12 @@ function QuotationBody({ record, locale, onClose }: QuotationBodyProps) {
         </p>
       ) : null}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {record.status === "draft" && onEdit ? (
+          <ActionButton variant="outline" onClick={() => onEdit(record)}>
+            {t("common.edit")}
+          </ActionButton>
+        ) : null}
         <ActionButton variant="outline" onClick={onClose}>
           {t("common.close")}
         </ActionButton>

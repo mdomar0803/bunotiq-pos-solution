@@ -28,7 +28,7 @@ this table is the checklist.
 | 6 | Finance (9 endpoints) | Complete, 1 blocked | 8 of 9 endpoints verified end-to-end; `POST /cash-registers` is wired but cannot succeed — backend defect recorded. Lint, tsc and build green |
 | 7 | Prescriptions (7 endpoints) | Complete | Edit, dispensing history + detail, attachments list/upload/view/delete wired; lint, tsc and build green |
 | 8 | Purchasing (10 endpoints) | Complete | Supplier/PO/GRN/purchase/return detail + edit/create/post wired; lint, tsc and build green |
-| 9 | Quotations, roles, staff (6 endpoints) | Not started | Edit/detail/roles/reset verified |
+| 9 | Quotations, roles, staff (6 endpoints) | Complete | Quotation edit, role edit, staff detail/edit/roles/reset wired; lint, tsc and build green |
 | 10 | Stock & stock documents (4 endpoints) | Not started | Movements + three document details |
 | 11 | Sales adjustments (3 endpoints) | Not started | Detail, void, return verified |
 | 12 | Settings, tax, reports CSV, health | Not started | Bank/tax/CSV/health verified |
@@ -946,12 +946,12 @@ return detail works; all existing actions still function.
 
 Endpoints:
 
-- [ ] `PATCH /api/v1/quotations/{quotation_id}` (Quotations 1)
-- [ ] `PATCH /api/v1/roles/{role_id}` (Roles 1)
-- [ ] `GET /api/v1/staff/{staff_member_id}` (Staff 4)
-- [ ] `PATCH /api/v1/staff/{staff_member_id}`
-- [ ] `POST /api/v1/staff/{staff_member_id}/roles`
-- [ ] `POST /api/v1/staff/{staff_member_id}/reset-password`
+- [x] `PATCH /api/v1/quotations/{quotation_id}` (Quotations 1)
+- [x] `PATCH /api/v1/roles/{role_id}` (Roles 1)
+- [x] `GET /api/v1/staff/{staff_member_id}` (Staff 4)
+- [x] `PATCH /api/v1/staff/{staff_member_id}`
+- [x] `POST /api/v1/staff/{staff_member_id}/roles`
+- [x] `POST /api/v1/staff/{staff_member_id}/reset-password`
 
 Files to edit/add:
 
@@ -965,36 +965,87 @@ Files to edit/add:
 
 Steps:
 
-1. [ ] **Quotation edit**:
+1. [x] **Quotation edit**:
    - In quotation detail/list, allow editing draft quotations via
      `updateQuotation(id, body)`.
    - Reuse `quotation-form-modal` or add edit mode prefilled with current
      quotation/lines; disable for non-draft statuses.
    - Refresh detail/list after save.
-2. [ ] **Role edit**:
+2. [x] **Role edit**:
    - Add Edit action on roles page opening modal with role name/description
      prefilled; submit `updateRole(id, body)`; refresh list.
    - Keep permission editing modal separate (`setRolePermissions` already
      wired).
-3. [ ] **Staff detail/edit**:
+3. [x] **Staff detail/edit**:
    - Row click/View opens detail modal via `getStaff(id)` showing profile,
      status, roles, last login.
    - Edit action loads `getStaff` then opens prefilled edit form →
      `updateStaff(id, changedFields)`; refresh list/detail.
-4. [ ] **Staff role assignment**:
+4. [x] **Staff role assignment**:
    - In staff detail/menu add “Assign roles” modal listing all roles from
      `listRoles()` with current assignments selected; submit
      `setStaffRoles(id, { role_ids })`; refresh staff list/detail.
    - Confirm backend expected body shape in `staff.ts` wrapper.
-5. [ ] **Reset staff password**:
+5. [x] **Reset staff password**:
    - Add “Reset password” action with confirmation + `resetStaffPassword`
      modal/body per backend schema; show server message on success, handle
      errors; never log or store the password.
-6. [ ] Add i18n keys for all modals/actions; keep existing status modal.
+6. [x] Add i18n keys for all modals/actions; keep existing status modal.
 
 **Acceptance:** quotation edit works for drafts; role rename/edit works;
 staff detail/edit/roles/reset-password all call endpoints and refresh; sensitive
 password values are not retained.
+
+### Phase 9 completion evidence (recorded 1 January 2027)
+
+- Added `components/quotations/quotation-edit-modal.tsx` and Edit actions on
+  draft quotation rows and in `QuotationDetailModal`. The dialog **fetches**
+  `GET /quotations/{id}` before editing, prefills validity date, notes, terms
+  and every line, and sends only changed fields through
+  `PATCH /quotations/{id}`. The server recomputes totals and replaces lines as
+  a set. Save is hidden when the fetched record is not `draft` (the server's
+  `quotation.not_editable` guard). Saving reloads the quotation list; the
+  detail modal always fetches fresh on open.
+- Added `components/staff/edit-role-modal.tsx` and an Edit action on
+  `/staff/roles` (separate from the existing permission editor). The role key
+  is shown read-only; changed name, description and active state are sent
+  through `PATCH /roles/{id}`; the role list reloads after save.
+- Added `components/staff/staff-detail-modal.tsx` (`GET /staff/{id}`) showing
+  profile, status, owner flag, roles, two-factor state, password-change flag,
+  last login and timestamps, with loading/error/retry states. Added
+  `components/staff/edit-staff-modal.tsx`, which loads the latest detail and
+  sends only changed `full_name`, `phone` or `language` through
+  `PATCH /staff/{id}` and refreshes the staff list.
+- Added `components/staff/staff-roles-modal.tsx`: reads the member's current
+  roles from `GET /staff/{id}` and the catalogue from `GET /roles`, preselects
+  current assignments, states that saving revokes sessions, and posts the
+  complete set to `POST /staff/{id}/roles` (`setStaffRoles` sends
+  `{ role_ids }`). Owner role replacement is withheld because the server
+  refuses it; the modal also handles the empty-roles state.
+- Added `components/staff/reset-staff-password-modal.tsx`: warns that every
+  active session is revoked, collects the new password and
+  `must_change_password`, submits `POST /staff/{id}/reset-password`, clears the
+  password from state on success and unmount, and displays the server's
+  message or error. The password is never logged or stored.
+- **Permissions mirrored and denied states added:** `/sales/quotations`
+  requires `sales.manage_quotations` (its list and writes share the
+  permission); `/staff` requires `settings.manage_staff`; `/staff/roles` reads
+  with `settings.view_roles` and gates write actions on
+  `settings.manage_roles`, showing a read-only notice when only view is held.
+  Each page renders a permission-denied panel when the required permission is
+  absent and hides actions the server would refuse.
+- **Contract notes (no backend change):** the quotation PATCH schema has no
+  `customer_id`, so the customer is shown read-only in edit mode; the
+  service ignores a null `valid_until`, so removing a previously set validity
+  date is blocked with a message rather than silently ignored. Staff status
+  stays on the existing `StaffStatusModal`; roles and password use their own
+  routes. `staff.ts` wrappers already matched the backend body shapes.
+- Added 38 keys to both `en.json` and `bn.json` for edit dialogs, detail
+  labels, permission states and reset-password copy; both catalogues are in
+  parity at 1,689 keys each and every new key is referenced.
+- Verification: all 6 Phase 9 endpoints have UI call sites; `npm run lint`
+  passes with no warnings, `npx tsc --noEmit` passes, `npm run build` passes
+  (65 routes).
 
 ---
 
@@ -1258,12 +1309,12 @@ is implemented and verified.
 - [ ] `GET /purchase-returns/{return_id}`
 
 ### Phase 9 quotations/roles/staff (6)
-- [ ] `PATCH /quotations/{quotation_id}`
-- [ ] `PATCH /roles/{role_id}`
-- [ ] `GET /staff/{staff_member_id}`
-- [ ] `PATCH /staff/{staff_member_id}`
-- [ ] `POST /staff/{staff_member_id}/roles`
-- [ ] `POST /staff/{staff_member_id}/reset-password`
+- [x] `PATCH /quotations/{quotation_id}`
+- [x] `PATCH /roles/{role_id}`
+- [x] `GET /staff/{staff_member_id}`
+- [x] `PATCH /staff/{staff_member_id}`
+- [x] `POST /staff/{staff_member_id}/roles`
+- [x] `POST /staff/{staff_member_id}/reset-password`
 
 ### Phase 10 stock/documents (4)
 - [ ] `GET /stock/{batch_id}/movements`

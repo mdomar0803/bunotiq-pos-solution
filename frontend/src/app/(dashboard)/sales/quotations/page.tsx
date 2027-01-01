@@ -41,10 +41,12 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { QuotationFormModal } from "@/components/quotations/quotation-form-modal";
+import { QuotationEditModal } from "@/components/quotations/quotation-edit-modal";
 import { QuotationDetailModal } from "@/components/quotations/quotation-detail-modal";
 import { toneForQuotationStatus } from "@/components/quotations/quotation-detail-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   acceptQuotation,
@@ -62,25 +64,31 @@ const PAGE_SIZE = 25;
 
 export default function QuotationsPage() {
   const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
   const { busy, error, run } = useAction();
+
+  const canManage = can("sales.manage_quotations");
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const quotations = useResource<QuotationListItem[]>(
     () =>
-      listQuotations({
-        page,
-        page_size: PAGE_SIZE,
-        status: status === "all" ? undefined : status,
-        // The server searches the quotation number only; the customer
-        // name is matched on the rows it sends back.
-        search: query.trim() || undefined,
-      }),
-    [query, status, page],
+      canManage
+        ? listQuotations({
+            page,
+            page_size: PAGE_SIZE,
+            status: status === "all" ? undefined : status,
+            // The server searches the quotation number only; the
+            // customer name is matched on the rows it sends back.
+            search: query.trim() || undefined,
+          })
+        : Promise.resolve([]),
+    [canManage, query, status, page],
   );
 
   const rows = useMemo(() => {
@@ -250,6 +258,14 @@ export default function QuotationsPage() {
               label: t("common.view"),
               onSelect: () => setDetailId(quotation.id),
             },
+            ...(quotation.status === "draft"
+              ? [
+                  {
+                    label: t("common.edit"),
+                    onSelect: () => setEditingId(quotation.id),
+                  },
+                ]
+              : []),
             ...actionsFor(quotation),
           ]}
         />
@@ -265,6 +281,25 @@ export default function QuotationsPage() {
   const awaiting = rows.filter(
     (quotation) => quotation.status === "sent",
   ).length;
+
+  if (!sessionLoading && !canManage) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("quotations.title")}
+          description={t("quotations.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("quotations.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("quotations.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -367,7 +402,19 @@ export default function QuotationsPage() {
       <QuotationDetailModal
         quotationId={detailId}
         onClose={() => setDetailId(null)}
+        onEdit={(quotation) => {
+          setDetailId(null);
+          setEditingId(quotation.id);
+        }}
       />
+
+      {editingId ? (
+        <QuotationEditModal
+          quotationId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={() => quotations.reload()}
+        />
+      ) : null}
     </div>
   );
 }

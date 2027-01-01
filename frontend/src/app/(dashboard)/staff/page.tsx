@@ -37,8 +37,13 @@ import {
 } from "@/components/staff/staff-avatar";
 import { AddMemberModal } from "@/components/staff/add-member-modal";
 import { StaffStatusModal } from "@/components/staff/staff-status-modal";
+import { StaffDetailModal } from "@/components/staff/staff-detail-modal";
+import { EditStaffModal } from "@/components/staff/edit-staff-modal";
+import { StaffRolesModal } from "@/components/staff/staff-roles-modal";
+import { ResetStaffPasswordModal } from "@/components/staff/reset-staff-password-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listStaff, type StaffMember } from "@/lib/api/staff";
 import { formatDate } from "@/lib/format";
@@ -76,15 +81,27 @@ function toneFor(id: string): StaffAvatarTone {
 
 export default function StaffMembersPage() {
   const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
+
+  const canManage = can("settings.manage_staff");
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [pendingStatus, setPendingStatus] = useState<StaffMember | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rolesId, setRolesId] = useState<string | null>(null);
+  const [resetMember, setResetMember] = useState<StaffMember | null>(null);
 
   const staff = useResource<StaffMember[]>(
-    () => listStaff(status === "all" ? undefined : { status: status as "active" }),
-    [status],
+    () =>
+      canManage
+        ? listStaff(
+            status === "all" ? undefined : { status: status as "active" },
+          )
+        : Promise.resolve([]),
+    [canManage, status],
   );
 
   const rows = useMemo(() => {
@@ -168,9 +185,33 @@ export default function StaffMembersPage() {
           label={member.full_name}
           actions={[
             {
-              label: t("staff.changeStatus"),
-              onSelect: () => setPendingStatus(member),
+              label: t("common.view"),
+              onSelect: () => setDetailId(member.id),
             },
+            ...(canManage
+              ? [
+                  {
+                    label: t("common.edit"),
+                    onSelect: () => setEditingId(member.id),
+                  },
+                  ...(member.is_owner
+                    ? []
+                    : [
+                        {
+                          label: t("staff.assignRoles.title"),
+                          onSelect: () => setRolesId(member.id),
+                        },
+                      ]),
+                  {
+                    label: t("staff.resetPassword.title"),
+                    onSelect: () => setResetMember(member),
+                  },
+                  {
+                    label: t("staff.changeStatus"),
+                    onSelect: () => setPendingStatus(member),
+                  },
+                ]
+              : []),
           ]}
         />
       ),
@@ -186,6 +227,25 @@ export default function StaffMembersPage() {
   const ownerCount = (staff.data ?? []).filter(
     (member) => member.is_owner,
   ).length;
+
+  if (!sessionLoading && !canManage) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("staff.title")}
+          description={t("staff.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("staff.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("staff.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -273,6 +333,49 @@ export default function StaffMembersPage() {
         member={pendingStatus}
         onSaved={staff.reload}
       />
+
+      {detailId ? (
+        <StaffDetailModal
+          memberId={detailId}
+          onClose={() => setDetailId(null)}
+          onEdit={(member) => {
+            setDetailId(null);
+            setEditingId(member.id);
+          }}
+          onAssignRoles={(member) => {
+            setDetailId(null);
+            setRolesId(member.id);
+          }}
+          onResetPassword={(member) => {
+            setDetailId(null);
+            setResetMember(member);
+          }}
+        />
+      ) : null}
+
+      {editingId ? (
+        <EditStaffModal
+          memberId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={staff.reload}
+        />
+      ) : null}
+
+      {rolesId ? (
+        <StaffRolesModal
+          memberId={rolesId}
+          onClose={() => setRolesId(null)}
+          onSaved={staff.reload}
+        />
+      ) : null}
+
+      {resetMember ? (
+        <ResetStaffPasswordModal
+          member={resetMember}
+          onClose={() => setResetMember(null)}
+          onSaved={staff.reload}
+        />
+      ) : null}
     </div>
   );
 }

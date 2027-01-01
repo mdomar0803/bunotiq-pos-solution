@@ -29,20 +29,32 @@ import { RowMenu } from "@/components/inventory/row-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ResourceState } from "@/components/ui/resource-state";
 import { AddRoleModal } from "@/components/staff/add-role-modal";
+import { EditRoleModal } from "@/components/staff/edit-role-modal";
 import { RolePermissionsModal } from "@/components/staff/role-permissions-modal";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { deleteRole, listRoles, type Role } from "@/lib/api/staff";
 
 export default function RolesPage() {
   const { t } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
+
+  const canView = can("settings.view_roles");
+  const canManage = can("settings.manage_roles");
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
-  const [editing, setEditing] = useState<Role | null>(null);
+  const [editingRole, setEditingRole] = useState<Role | null>(null);
+  const [editingPermissions, setEditingPermissions] = useState<Role | null>(
+    null,
+  );
   const [pendingDelete, setPendingDelete] = useState<Role | null>(null);
 
-  const roles = useResource<Role[]>(() => listRoles(), []);
+  const roles = useResource<Role[]>(
+    () => (canView ? listRoles() : Promise.resolve([])),
+    [canView],
+  );
 
   const rows = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -61,18 +73,45 @@ export default function RolesPage() {
     roles.reload();
   }
 
+  if (!sessionLoading && !canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("staff.roles.title")}
+          description={t("staff.roles.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("staff.roles.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("staff.roles.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title={t("staff.roles.title")}
         description={t("staff.roles.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("staff.roles.addRole.button")}
-          </ActionButton>
+          canManage ? (
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("staff.roles.addRole.button")}
+            </ActionButton>
+          ) : undefined
         }
       />
+
+      {canView && !canManage ? (
+        <p className="rounded-md border border-info/25 bg-info/10 px-3 py-2 text-[12px] text-info">
+          {t("staff.roles.manageDenied")}
+        </p>
+      ) : null}
 
       <Toolbar>
         <SearchField
@@ -111,29 +150,37 @@ export default function RolesPage() {
                 </div>
                 <RowMenu
                   label={role.name}
-                  actions={[
-                    {
-                      label: t("staff.roles.editPermissions"),
-                      onSelect: () => setEditing(role),
-                    },
-                    // A **system role** cannot be deleted — the server
-                    // refuses it — so the action is not offered rather
-                    // than offered and then refused.
-                    ...(role.is_system
-                      ? []
-                      : [
+                  actions={
+                    canManage
+                      ? [
                           {
-                            label: t("inventory.delete"),
-                            destructive: true,
-                            onSelect: () => setPendingDelete(role),
+                            label: t("common.edit"),
+                            onSelect: () => setEditingRole(role),
                           },
-                        ]),
-                  ]}
+                          {
+                            label: t("staff.roles.editPermissions"),
+                            onSelect: () => setEditingPermissions(role),
+                          },
+                          // A **system role** cannot be deleted — the
+                          // server refuses it — so the action is not
+                          // offered rather than offered and then refused.
+                          ...(role.is_system
+                            ? []
+                            : [
+                                {
+                                  label: t("inventory.delete"),
+                                  destructive: true,
+                                  onSelect: () => setPendingDelete(role),
+                                },
+                              ]),
+                        ]
+                      : []
+                  }
                 />
               </div>
 
               <p className="mt-4 text-[13px] leading-relaxed text-body">
-                {role.description ?? "—"}
+                {role.description || "—"}
               </p>
 
               <div className="mt-auto flex flex-wrap gap-2 pt-5">
@@ -165,10 +212,18 @@ export default function RolesPage() {
         onSaved={roles.reload}
       />
 
+      {editingRole ? (
+        <EditRoleModal
+          role={editingRole}
+          onClose={() => setEditingRole(null)}
+          onSaved={roles.reload}
+        />
+      ) : null}
+
       <RolePermissionsModal
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        role={editing}
+        open={editingPermissions !== null}
+        onClose={() => setEditingPermissions(null)}
+        role={editingPermissions}
         onSaved={roles.reload}
       />
 
