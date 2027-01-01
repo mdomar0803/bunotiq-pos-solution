@@ -42,6 +42,7 @@ import {
   createPurchaseReturn,
   listPurchases,
   listSuppliers,
+  newIdempotencyKey,
   type Purchase,
   type PurchaseReturnLineCreate,
   type Supplier,
@@ -147,6 +148,8 @@ const ReturnForm = forwardRef<
 >(function ReturnForm({ onSaved, onClose }, ref) {
   const { t } = useMessages();
   const { busy, error, run } = useAction();
+  // Minted once per mounted form attempt so retries are exactly-once.
+  const [idempotencyKey] = useState(() => newIdempotencyKey());
 
   const suppliers = useResource<Supplier[]>(
     () => listSuppliers({ is_active: true, page_size: 100 }),
@@ -261,13 +264,16 @@ const ReturnForm = forwardRef<
     if (items.length === 0) return;
 
     const failure = await run(() =>
-      createPurchaseReturn({
-        purchase_id: purchaseId,
-        supplier_id: supplierId,
-        reason_code: reasonCode,
-        notes: notes.trim() || null,
-        items,
-      }),
+      createPurchaseReturn(
+        {
+          purchase_id: purchaseId,
+          supplier_id: supplierId,
+          reason_code: reasonCode,
+          notes: notes.trim() || null,
+          items,
+        },
+        idempotencyKey,
+      ),
     );
 
     if (failure) return;

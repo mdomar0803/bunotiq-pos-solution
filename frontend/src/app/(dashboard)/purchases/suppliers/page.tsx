@@ -16,21 +16,27 @@ import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { CustomerStat } from "@/components/customers/customer-stat";
 import { SupplierCard } from "@/components/purchases/supplier-card";
 import { AddSupplierModal } from "@/components/purchases/add-supplier-modal";
+import { EditSupplierModal } from "@/components/purchases/edit-supplier-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listSuppliers, type Supplier } from "@/lib/api/purchasing";
 import { formatCurrency } from "@/lib/format";
 
 export default function SuppliersPage() {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
 
   const [query, setQuery] = useState("");
   const [addOpen, setAddOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const canManage = can("purchases.manage_suppliers");
 
   const suppliers = useResource<Supplier[]>(
-    () => listSuppliers({ page_size: 100 }),
-    [],
+    () => (canManage ? listSuppliers({ page_size: 100 }) : Promise.resolve([])),
+    [canManage],
   );
 
   const all = useMemo(() => suppliers.data ?? [], [suppliers.data]);
@@ -54,6 +60,25 @@ export default function SuppliersPage() {
     0,
   );
 
+  if (!sessionLoading && !canManage) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("suppliers.title")}
+          description={t("suppliers.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("suppliers.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("suppliers.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -76,7 +101,7 @@ export default function SuppliersPage() {
         />
         <CustomerStat
           label={t("suppliers.creditLimit")}
-          value={formatCurrency(totalCreditLimit)}
+          value={formatCurrency(totalCreditLimit, locale)}
           tone="brand"
         />
       </div>
@@ -100,7 +125,11 @@ export default function SuppliersPage() {
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((supplier) => (
-            <SupplierCard key={supplier.id} supplier={supplier} />
+            <SupplierCard
+              key={supplier.id}
+              supplier={supplier}
+              onEdit={() => setEditingId(supplier.id)}
+            />
           ))}
         </div>
       </ResourceState>
@@ -110,6 +139,14 @@ export default function SuppliersPage() {
         onClose={() => setAddOpen(false)}
         onSaved={suppliers.reload}
       />
+
+      {editingId ? (
+        <EditSupplierModal
+          supplierId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={suppliers.reload}
+        />
+      ) : null}
     </div>
   );
 }

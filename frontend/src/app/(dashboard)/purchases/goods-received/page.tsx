@@ -17,7 +17,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Check, Clock, PackageCheck, Plus } from "lucide-react";
+import { Check, Clock, Eye, PackageCheck, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -29,8 +29,10 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { IconStatCard } from "@/components/purchases/icon-stat-card";
 import { goodsReceiptTones } from "@/components/purchases/status-tone";
 import { CreateGrnModal } from "@/components/purchases/create-grn-modal";
+import { GoodsReceiptDetailModal } from "@/components/purchases/goods-receipt-detail-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   listGoodsReceipts,
@@ -40,16 +42,22 @@ import {
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function GoodsReceivedPage() {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
   const { busy, error: actionError, run } = useAction();
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
+  const canView = can("purchases.view_purchases");
+  const canCreate = can("purchases.create_purchase_orders");
 
   const receipts = useResource<GoodsReceipt[]>(
-    () => listGoodsReceipts({ page_size: 100 }),
-    [],
+    () =>
+      canView ? listGoodsReceipts({ page_size: 100 }) : Promise.resolve([]),
+    [canView],
   );
 
   const all = useMemo(() => receipts.data ?? [], [receipts.data]);
@@ -134,7 +142,7 @@ export default function GoodsReceivedPage() {
       align: "right",
       cell: (receipt) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-          {formatCurrency(receipt.total_amount)}
+          {formatCurrency(receipt.total_amount, locale)}
         </span>
       ),
     },
@@ -151,31 +159,44 @@ export default function GoodsReceivedPage() {
       header: t("goodsReceipts.receiptDate"),
       cell: (receipt) => (
         <span className="text-[12.5px] whitespace-nowrap text-faint">
-          {formatDate(receipt.receipt_date)}
+          {formatDate(receipt.receipt_date, locale)}
         </span>
       ),
     },
     {
       header: t("common.actions"),
       align: "right",
-      cell: (receipt) =>
-        receipt.status === "draft" ? (
+      cell: (receipt) => (
+        <div className="flex items-center justify-end gap-1.5">
           <ActionButton
-            variant="soft"
+            variant="outline"
             size="sm"
-            disabled={busy}
-            onClick={() => void post(receipt)}
+            onClick={() => setViewingId(receipt.id)}
           >
-            <PackageCheck className="size-3.5" strokeWidth={2.1} />
-            {t("goodsReceipts.post")}
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
           </ActionButton>
-        ) : (
-          <span className="text-[12px] text-faint">
-            {receipt.posted_at
-              ? formatDate(receipt.posted_at.slice(0, 10))
-              : "—"}
-          </span>
-        ),
+          {receipt.status === "draft" ? (
+            canCreate ? (
+              <ActionButton
+                variant="soft"
+                size="sm"
+                disabled={busy}
+                onClick={() => void post(receipt)}
+              >
+                <PackageCheck className="size-3.5" strokeWidth={2.1} />
+                {t("goodsReceipts.post")}
+              </ActionButton>
+            ) : null
+          ) : (
+            <span className="text-[12px] text-faint">
+              {receipt.posted_at
+                ? formatDate(receipt.posted_at.slice(0, 10), locale)
+                : "—"}
+            </span>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -185,16 +206,37 @@ export default function GoodsReceivedPage() {
     { value: "posted", label: t("goodsReceipts.status.posted") },
   ];
 
+  if (!sessionLoading && !canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("goodsReceipts.title")}
+          description={t("goodsReceipts.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("goodsReceipts.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("goodsReceipts.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title={t("goodsReceipts.title")}
         description={t("goodsReceipts.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("goodsReceipts.add")}
-          </ActionButton>
+          canCreate ? (
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("goodsReceipts.add")}
+            </ActionButton>
+          ) : undefined
         }
       />
 
@@ -217,7 +259,7 @@ export default function GoodsReceivedPage() {
         />
         <IconStatCard
           label={t("goodsReceipts.total")}
-          value={formatCurrency(postedValue)}
+          value={formatCurrency(postedValue, locale)}
           icon={PackageCheck}
           tone="info"
         />
@@ -268,6 +310,15 @@ export default function GoodsReceivedPage() {
         onClose={() => setAddOpen(false)}
         onSaved={receipts.reload}
       />
+
+      {viewingId ? (
+        <GoodsReceiptDetailModal
+          receiptId={viewingId}
+          canPost={canCreate}
+          onClose={() => setViewingId(null)}
+          onChanged={receipts.reload}
+        />
+      ) : null}
     </div>
   );
 }

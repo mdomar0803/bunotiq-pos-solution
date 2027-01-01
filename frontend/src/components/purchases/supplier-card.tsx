@@ -15,8 +15,9 @@
  */
 
 import type { ReactNode } from "react";
-import { Truck } from "lucide-react";
+import { Pencil, Truck } from "lucide-react";
 import { StatusBadge } from "@/components/inventory/status-badge";
+import { ActionButton } from "@/components/ui/action-button";
 import { useMessages } from "@/components/i18n/message-provider";
 import { formatCurrency } from "@/lib/format";
 import type { Supplier } from "@/lib/api/purchasing";
@@ -38,8 +39,14 @@ function DetailRow({
   );
 }
 
-export function SupplierCard({ supplier }: { supplier: Supplier }) {
-  const { t } = useMessages();
+export function SupplierCard({
+  supplier,
+  onEdit,
+}: {
+  supplier: Supplier;
+  onEdit?: () => void;
+}) {
+  const { t, locale } = useMessages();
 
   return (
     <article className="flex flex-col rounded-lg border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-panel-raised">
@@ -71,10 +78,19 @@ export function SupplierCard({ supplier }: { supplier: Supplier }) {
         </DetailRow>
         <DetailRow label={t("suppliers.creditLimit")}>
           <span className="font-semibold text-strong tabular-nums">
-            {formatCurrency(supplier.credit_limit)}
+            {formatCurrency(supplier.credit_limit, locale)}
           </span>
         </DetailRow>
       </dl>
+
+      {onEdit ? (
+        <div className="mt-4 flex justify-end">
+          <ActionButton variant="outline" size="sm" onClick={onEdit}>
+            <Pencil className="size-3.5" strokeWidth={1.9} />
+            {t("common.edit")}
+          </ActionButton>
+        </div>
+      ) : null}
     </article>
   );
 }

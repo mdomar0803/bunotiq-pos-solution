@@ -15,7 +15,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Eye, Plus, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -30,28 +30,40 @@ import {
   reasonCodeTones,
 } from "@/components/purchases/status-tone";
 import { CreateReturnModal } from "@/components/purchases/create-return-modal";
+import { PurchaseReturnDetailModal } from "@/components/purchases/purchase-return-detail-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   approvePurchaseReturn,
   listPurchaseReturns,
-  rejectPurchaseReturn,
   type PurchaseReturn,
 } from "@/lib/api/purchasing";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function PurchaseReturnsPage() {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
   const { busy, error: actionError, run } = useAction();
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [viewing, setViewing] = useState<{
+    id: string;
+    mode: "view" | "reject";
+  } | null>(null);
+
+  const canProcess = can("purchases.process_returns");
+  const canReject = can("purchases.approve_orders");
 
   const returns = useResource<PurchaseReturn[]>(
-    () => listPurchaseReturns({ page_size: 100 }),
-    [],
+    () =>
+      canProcess
+        ? listPurchaseReturns({ page_size: 100 })
+        : Promise.resolve([]),
+    [canProcess],
   );
 
   const all = useMemo(() => returns.data ?? [], [returns.data]);
@@ -88,14 +100,6 @@ export default function PurchaseReturnsPage() {
 
   async function approve(purchaseReturn: PurchaseReturn) {
     await run(() => approvePurchaseReturn(purchaseReturn.id));
-    returns.reload();
-  }
-
-  async function reject(purchaseReturn: PurchaseReturn) {
-    const reason = window.prompt(t("purchaseReturns.modal.rejectReason"));
-    if (!reason) return;
-
-    await run(() => rejectPurchaseReturn(purchaseReturn.id, reason.trim()));
     returns.reload();
   }
 
@@ -150,7 +154,7 @@ export default function PurchaseReturnsPage() {
       align: "right",
       cell: (purchaseReturn) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-          {formatCurrency(purchaseReturn.total_amount)}
+          {formatCurrency(purchaseReturn.total_amount, locale)}
         </span>
       ),
     },
@@ -169,35 +173,55 @@ export default function PurchaseReturnsPage() {
     {
       header: t("common.actions"),
       align: "right",
-      cell: (purchaseReturn) =>
-        purchaseReturn.status === "pending" ? (
-          <div className="flex items-center justify-end gap-1.5">
-            <ActionButton
-              variant="primary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void approve(purchaseReturn)}
-            >
-              <Check className="size-3.5" strokeWidth={2.2} />
-              {t("purchaseReturns.approve")}
-            </ActionButton>
-            <ActionButton
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => void reject(purchaseReturn)}
-            >
-              <X className="size-3.5" strokeWidth={2.1} />
-              {t("purchaseReturns.reject")}
-            </ActionButton>
-          </div>
-        ) : (
-          <span className="text-[12px] whitespace-nowrap text-faint">
-            {purchaseReturn.credit_issued_at
-              ? formatDate(purchaseReturn.credit_issued_at.slice(0, 10))
-              : "—"}
-          </span>
-        ),
+      cell: (purchaseReturn) => (
+        <div className="flex items-center justify-end gap-1.5">
+          {purchaseReturn.status === "pending" ? (
+            <>
+              {canProcess ? (
+                <ActionButton
+                  variant="primary"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void approve(purchaseReturn)}
+                >
+                  <Check className="size-3.5" strokeWidth={2.2} />
+                  {t("purchaseReturns.approve")}
+                </ActionButton>
+              ) : null}
+              {canReject ? (
+                <ActionButton
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() =>
+                    setViewing({ id: purchaseReturn.id, mode: "reject" })
+                  }
+                >
+                  <X className="size-3.5" strokeWidth={2.1} />
+                  {t("purchaseReturns.reject")}
+                </ActionButton>
+              ) : null}
+            </>
+          ) : (
+            <span className="text-[12px] whitespace-nowrap text-faint">
+              {purchaseReturn.credit_issued_at
+                ? formatDate(
+                    purchaseReturn.credit_issued_at.slice(0, 10),
+                    locale,
+                  )
+                : "—"}
+            </span>
+          )}
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() => setViewing({ id: purchaseReturn.id, mode: "view" })}
+          >
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
+          </ActionButton>
+        </div>
+      ),
     },
   ];
 
@@ -208,6 +232,25 @@ export default function PurchaseReturnsPage() {
     { value: "rejected", label: t("purchaseReturns.status.rejected") },
     { value: "completed", label: t("purchaseReturns.status.completed") },
   ];
+
+  if (!sessionLoading && !canProcess) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("purchaseReturns.title")}
+          description={t("purchaseReturns.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("purchaseReturns.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("purchaseReturns.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -235,7 +278,7 @@ export default function PurchaseReturnsPage() {
         />
         <CustomerStat
           label={t("purchaseReturns.total")}
-          value={formatCurrency(creditedValue)}
+          value={formatCurrency(creditedValue, locale)}
           tone="brand"
         />
       </div>
@@ -285,6 +328,18 @@ export default function PurchaseReturnsPage() {
         onClose={() => setAddOpen(false)}
         onSaved={returns.reload}
       />
+
+      {viewing ? (
+        <PurchaseReturnDetailModal
+          key={`${viewing.id}-${viewing.mode}`}
+          returnId={viewing.id}
+          initialMode={viewing.mode}
+          canApprove={canProcess}
+          canReject={canReject}
+          onClose={() => setViewing(null)}
+          onChanged={returns.reload}
+        />
+      ) : null}
     </div>
   );
 }

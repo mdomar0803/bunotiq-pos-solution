@@ -23,7 +23,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Check, Plus, Send, X } from "lucide-react";
+import { Check, Eye, Plus, Send, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -35,8 +35,10 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { CustomerStat } from "@/components/customers/customer-stat";
 import { purchaseOrderTones } from "@/components/purchases/status-tone";
 import { CreatePurchaseOrderModal } from "@/components/purchases/create-purchase-order-modal";
+import { PurchaseOrderDetailModal } from "@/components/purchases/purchase-order-detail-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
 import {
   approvePurchaseOrder,
@@ -48,16 +50,25 @@ import {
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function PurchaseOrdersPage() {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
   const { busy, error: actionError, run } = useAction();
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
+  const canView = can("purchases.view_purchases");
+  const canCreate = can("purchases.create_purchase_orders");
+  const canApprove = can("purchases.approve_orders");
 
   const orders = useResource<PurchaseOrder[]>(
-    () => listPurchaseOrders({ page_size: 100 }),
-    [],
+    () =>
+      canView
+        ? listPurchaseOrders({ page_size: 100 })
+        : Promise.resolve([]),
+    [canView],
   );
 
   const all = useMemo(() => orders.data ?? [], [orders.data]);
@@ -130,7 +141,7 @@ export default function PurchaseOrdersPage() {
       cell: (order) => (
         <span className="text-[12.5px] whitespace-nowrap text-faint">
           {order.expected_delivery_date
-            ? formatDate(order.expected_delivery_date)
+            ? formatDate(order.expected_delivery_date, locale)
             : "—"}
         </span>
       ),
@@ -140,7 +151,7 @@ export default function PurchaseOrdersPage() {
       align: "right",
       cell: (order) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-          {formatCurrency(order.total_amount)}
+          {formatCurrency(order.total_amount, locale)}
         </span>
       ),
     },
@@ -158,7 +169,16 @@ export default function PurchaseOrdersPage() {
       align: "right",
       cell: (order) => (
         <div className="flex items-center justify-end gap-1.5">
-          {order.status === "draft" ? (
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() => setViewingId(order.id)}
+          >
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
+          </ActionButton>
+
+          {order.status === "draft" && canCreate ? (
             <ActionButton
               variant="soft"
               size="sm"
@@ -170,7 +190,7 @@ export default function PurchaseOrdersPage() {
             </ActionButton>
           ) : null}
 
-          {order.status === "pending_approval" ? (
+          {order.status === "pending_approval" && canApprove ? (
             <ActionButton
               variant="primary"
               size="sm"
@@ -182,9 +202,10 @@ export default function PurchaseOrdersPage() {
             </ActionButton>
           ) : null}
 
-          {order.status === "draft" ||
-          order.status === "pending_approval" ||
-          order.status === "approved" ? (
+          {(order.status === "draft" ||
+            order.status === "pending_approval" ||
+            order.status === "approved") &&
+          canApprove ? (
             <ActionButton
               variant="outline"
               size="sm"
@@ -213,16 +234,37 @@ export default function PurchaseOrdersPage() {
     { value: "cancelled", label: t("purchaseOrders.status.cancelled") },
   ];
 
+  if (!sessionLoading && !canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("purchaseOrders.title")}
+          description={t("purchaseOrders.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("purchaseOrders.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("purchaseOrders.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title={t("purchaseOrders.title")}
         description={t("purchaseOrders.subtitle")}
         actions={
-          <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("purchaseOrders.add")}
-          </ActionButton>
+          canCreate ? (
+            <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("purchaseOrders.add")}
+            </ActionButton>
+          ) : undefined
         }
       />
 
@@ -238,7 +280,7 @@ export default function PurchaseOrdersPage() {
         />
         <CustomerStat
           label={t("purchaseOrders.total")}
-          value={formatCurrency(totalValue)}
+          value={formatCurrency(totalValue, locale)}
           tone="brand"
         />
       </div>
@@ -288,6 +330,16 @@ export default function PurchaseOrdersPage() {
         onClose={() => setAddOpen(false)}
         onSaved={orders.reload}
       />
+
+      {viewingId ? (
+        <PurchaseOrderDetailModal
+          orderId={viewingId}
+          canEdit={canCreate}
+          canApprove={canApprove}
+          onClose={() => setViewingId(null)}
+          onChanged={orders.reload}
+        />
+      ) : null}
     </div>
   );
 }

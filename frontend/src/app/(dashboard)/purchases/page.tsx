@@ -16,7 +16,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Eye, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
@@ -26,6 +26,8 @@ import {
 } from "@/components/inventory/data-table";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { CustomerStat } from "@/components/customers/customer-stat";
+import { CreatePurchaseModal } from "@/components/purchases/create-purchase-modal";
+import { PurchaseDetailModal } from "@/components/purchases/purchase-detail-modal";
 import {
   goodsReceiptStatusTones,
   paymentStatusTones,
@@ -33,20 +35,28 @@ import {
 } from "@/components/purchases/status-tone";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
+import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listPurchases, type Purchase } from "@/lib/api/purchasing";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default function PurchasesPage() {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
+  const { can, loading: sessionLoading } = useSession();
 
   const [query, setQuery] = useState("");
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [goodsReceiptStatus, setGoodsReceiptStatus] = useState("all");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+
+  const canView = can("purchases.view_purchases");
+  const canManage = can("purchases.create_purchase_orders");
 
   const purchases = useResource<Purchase[]>(
-    () => listPurchases({ page_size: 100 }),
-    [],
+    () =>
+      canView ? listPurchases({ page_size: 100 }) : Promise.resolve([]),
+    [canView],
   );
 
   const all = useMemo(() => purchases.data ?? [], [purchases.data]);
@@ -104,7 +114,7 @@ export default function PurchasesPage() {
       header: t("purchases.purchaseDate"),
       cell: (purchase) => (
         <span className="text-[12.5px] whitespace-nowrap text-faint">
-          {formatDate(purchase.purchase_date)}
+          {formatDate(purchase.purchase_date, locale)}
         </span>
       ),
     },
@@ -122,7 +132,7 @@ export default function PurchasesPage() {
       align: "right",
       cell: (purchase) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-          {formatCurrency(purchase.total_amount)}
+          {formatCurrency(purchase.total_amount, locale)}
         </span>
       ),
     },
@@ -159,7 +169,7 @@ export default function PurchasesPage() {
       align: "right",
       cell: (purchase) => (
         <span className="text-[13px] font-semibold whitespace-nowrap text-strong tabular-nums">
-          {formatCurrency(purchase.balance_due)}
+          {formatCurrency(purchase.balance_due, locale)}
         </span>
       ),
     },
@@ -170,6 +180,22 @@ export default function PurchasesPage() {
         <StatusBadge tone={purchaseTones[purchase.status] ?? "neutral"}>
           {t(`purchases.status.${purchase.status}`) || purchase.status}
         </StatusBadge>
+      ),
+    },
+    {
+      header: t("common.actions"),
+      align: "right",
+      cell: (purchase) => (
+        <div className="flex items-center justify-end">
+          <ActionButton
+            variant="outline"
+            size="sm"
+            onClick={() => setViewingId(purchase.id)}
+          >
+            <Eye className="size-3.5" strokeWidth={1.9} />
+            {t("common.view")}
+          </ActionButton>
+        </div>
       ),
     },
   ];
@@ -188,28 +214,52 @@ export default function PurchasesPage() {
     { value: "received", label: t("purchases.goodsReceiptStatus.received") },
   ];
 
+  if (!sessionLoading && !canView) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t("purchases.title")}
+          description={t("purchases.subtitle")}
+        />
+        <div className="rounded-lg border border-line bg-panel px-6 py-10 text-center">
+          <p className="text-[14px] font-semibold text-strong">
+            {t("purchases.permission.title")}
+          </p>
+          <p className="mt-1 text-[12.5px] text-body">
+            {t("purchases.permission.description")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title={t("purchases.title")}
         description={t("purchases.subtitle")}
         actions={
-          <ActionButton variant="primary" disabled>
-            <Plus className="size-4" strokeWidth={2.2} />
-            {t("purchases.add")}
-          </ActionButton>
+          canManage ? (
+            <ActionButton
+              variant="primary"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="size-4" strokeWidth={2.2} />
+              {t("purchases.add")}
+            </ActionButton>
+          ) : undefined
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <CustomerStat
           label={t("purchases.total")}
-          value={formatCurrency(totalValue)}
+          value={formatCurrency(totalValue, locale)}
           tone="brand"
         />
         <CustomerStat
           label={t("purchases.balanceDue")}
-          value={formatCurrency(totalDue)}
+          value={formatCurrency(totalDue, locale)}
           tone={totalDue > 0 ? "warning" : "neutral"}
         />
         <CustomerStat
@@ -255,10 +305,28 @@ export default function PurchasesPage() {
           columns={columns}
           rows={rows}
           getRowKey={(purchase) => purchase.id}
-          minWidth="min-w-[1160px]"
+          minWidth="min-w-[1240px]"
           emptyMessage={t("purchases.empty")}
         />
       </ResourceState>
+
+      <CreatePurchaseModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onSaved={(purchaseId) => {
+          purchases.reload();
+          setViewingId(purchaseId);
+        }}
+      />
+
+      {viewingId ? (
+        <PurchaseDetailModal
+          purchaseId={viewingId}
+          canManage={canManage}
+          onClose={() => setViewingId(null)}
+          onChanged={purchases.reload}
+        />
+      ) : null}
     </div>
   );
 }

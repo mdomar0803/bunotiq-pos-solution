@@ -27,7 +27,7 @@ this table is the checklist.
 | 5 | Customers (4 endpoints) | Complete | Edit/detail/transactions + group edit; lint, tsc and build green |
 | 6 | Finance (9 endpoints) | Complete, 1 blocked | 8 of 9 endpoints verified end-to-end; `POST /cash-registers` is wired but cannot succeed — backend defect recorded. Lint, tsc and build green |
 | 7 | Prescriptions (7 endpoints) | Complete | Edit, dispensing history + detail, attachments list/upload/view/delete wired; lint, tsc and build green |
-| 8 | Purchasing (10 endpoints) | Not started | Supplier/PO/GRN/purchase/return verified |
+| 8 | Purchasing (10 endpoints) | Complete | Supplier/PO/GRN/purchase/return detail + edit/create/post wired; lint, tsc and build green |
 | 9 | Quotations, roles, staff (6 endpoints) | Not started | Edit/detail/roles/reset verified |
 | 10 | Stock & stock documents (4 endpoints) | Not started | Movements + three document details |
 | 11 | Sales adjustments (3 endpoints) | Not started | Detail, void, return verified |
@@ -816,16 +816,16 @@ client-side.
 
 Endpoints:
 
-- [ ] `GET /api/v1/suppliers/{supplier_id}`
-- [ ] `PATCH /api/v1/suppliers/{supplier_id}`
-- [ ] `GET /api/v1/purchase-orders/{order_id}`
-- [ ] `PATCH /api/v1/purchase-orders/{order_id}`
-- [ ] `GET /api/v1/goods-receipts/{receipt_id}`
-- [ ] `POST /api/v1/purchases`
-- [ ] `GET /api/v1/purchases/{purchase_id}`
-- [ ] `PATCH /api/v1/purchases/{purchase_id}`
-- [ ] `POST /api/v1/purchases/{purchase_id}/post`
-- [ ] `GET /api/v1/purchase-returns/{return_id}`
+- [x] `GET /api/v1/suppliers/{supplier_id}`
+- [x] `PATCH /api/v1/suppliers/{supplier_id}`
+- [x] `GET /api/v1/purchase-orders/{order_id}`
+- [x] `PATCH /api/v1/purchase-orders/{order_id}`
+- [x] `GET /api/v1/goods-receipts/{receipt_id}`
+- [x] `POST /api/v1/purchases`
+- [x] `GET /api/v1/purchases/{purchase_id}`
+- [x] `PATCH /api/v1/purchases/{purchase_id}`
+- [x] `POST /api/v1/purchases/{purchase_id}/post`
+- [x] `GET /api/v1/purchase-returns/{return_id}`
 
 Files to add/edit:
 
@@ -843,21 +843,21 @@ Files to add/edit:
 
 Steps:
 
-1. [ ] **Suppliers edit**:
+1. [x] **Suppliers edit**:
    - Row action Edit → load `getSupplier(id)`, open prefilled modal → submit
      `updateSupplier(id, changes)`; refresh list. Keep AddSupplierModal.
-2. [ ] **Purchase order detail/edit**:
+2. [x] **Purchase order detail/edit**:
    - Row click/“View” opens detail modal calling `getPurchaseOrder(id)` showing
      header, lines, totals, status/actions.
    - For draft orders add “Edit” → `updatePurchaseOrder(id, body)` with
      line editing; reload detail and list after save.
    - Do not re-implement existing submit/approve/cancel behavior; ensure
      refresh works from detail modal.
-3. [ ] **Goods receipt detail**:
+3. [x] **Goods receipt detail**:
    - Row action/click opens modal calling `getGoodsReceipt(id)` showing
      supplier, location, lines, status; keep existing post action and refresh
      both modal/list.
-4. [ ] **Purchase workflow** (currently `/purchases` has a disabled New
+4. [x] **Purchase workflow** (currently `/purchases` has a disabled New
       Purchase button):
    - Enable and implement create-purchase modal/page using `createPurchase`
      with idempotency key and backend `PurchaseCreate` fields (supplier,
@@ -866,16 +866,79 @@ Steps:
    - For drafts offer Edit via `updatePurchase` and Post via `postPurchase`
      with confirmation; disable/edit rules per backend status.
    - Refresh list after every mutation; handle `purchase.*` server errors.
-5. [ ] **Purchase returns detail**:
+5. [x] **Purchase returns detail**:
    - Row action/click opens modal calling `getPurchaseReturn(id)` showing
      lines, refund/supplier/status; keep existing approve/reject actions and
      reload list after action.
-6. [ ] Add i18n keys for all new modals, status/action labels, validation
+6. [x] Add i18n keys for all new modals, status/action labels, validation
       errors; ensure en/bn parity.
 
 **Acceptance:** supplier edit works; PO detail/edit works for drafts; GRN
 detail works; purchase create/edit/post/detail works end-to-end; purchase
 return detail works; all existing actions still function.
+
+### Phase 8 completion evidence (recorded 1 January 2027)
+
+- Added `components/purchases/edit-supplier-modal.tsx` and an Edit action on
+  `SupplierCard`. The modal **fetches** `GET /suppliers/{id}` rather than
+  trusting the list row, prefills every editable field (the server-minted
+  `supplier_code` is shown read-only), and sends **only changed fields**
+  through `PATCH /suppliers/{id}`. Saving refreshes the supplier list.
+- Added `components/purchases/purchase-order-detail-modal.tsx` and a View
+  action on `/purchases/orders`. The modal fetches
+  `GET /purchase-orders/{id}` and shows header, lines, notes and totals. A
+  draft offers Edit, Submit and Cancel; pending approval offers Approve and
+  Cancel; approved offers Cancel. Availability mirrors the server's status
+  guards and the `purchases.create_purchase_orders` /
+  `purchases.approve_orders` split. Draft editing replaces the lines through
+  `PATCH /purchase-orders/{id}`; every action reloads both the detail and the
+  list.
+- Added `components/purchases/goods-receipt-detail-modal.tsx` and a View
+  action on `/purchases/goods-received`. It fetches
+  `GET /goods-receipts/{id}`, keeps the GRN, PO and purchase numbers distinct,
+  and shows lines with received, rejected and net quantities. A draft receipt
+  can be posted from the modal when the operator holds
+  `purchases.create_purchase_orders`; a successful post reloads the detail and
+  the list together.
+- Implemented the purchase workflow on `/purchases`:
+  `create-purchase-modal.tsx` posts `PurchaseCreate` to `POST /purchases` with
+  an `Idempotency-Key` minted once per form attempt and reused by retries, so
+  a lost response cannot create a duplicate purchase. The New purchase button
+  is enabled for `purchases.create_purchase_orders`.
+  `purchase-detail-modal.tsx` fetches `GET /purchases/{id}`, shows the
+  purchase status plus the independent `payment_status` and
+  `goods_receipt_status` axes separately, and offers draft Edit
+  (`PATCH /purchases/{id}`) and Post (`POST /purchases/{id}/post`). Posting
+  confirms the action and can record optional payments from
+  `listPaymentMethods()`, with loading, empty, failure and retry states for
+  the payment-method lookup. Every mutation refreshes the detail and list.
+- Added `components/purchases/purchase-return-detail-modal.tsx` and a View
+  action on `/purchases/returns`. It fetches `GET /purchase-returns/{id}` and
+  shows status, supplier, purchase, reason, dates, credit/rejection details,
+  and lines with disposition and restock quantities. Pending returns keep the
+  existing Approve action and the Reject action; Reject now opens an in-modal
+  reason form (required, validated, server error shown) instead of
+  `window.prompt`. Approve and reject refresh both the modal and list.
+- **Permissions mirrored and denied states added:** `/purchases/suppliers`
+  (`purchases.manage_suppliers`), `/purchases` and `/purchases/orders` and
+  `/purchases/goods-received` (view via `purchases.view_purchases`, mutations
+  via `purchases.create_purchase_orders` / `purchases.approve_orders`), and
+  `/purchases/returns` (view/process via `purchases.process_returns`, reject
+  via `purchases.approve_orders`). Each page renders a permission-denied
+  panel when its required permission is absent, and hides actions the route
+  would refuse.
+- **Response gap recorded separately (no backend change):** Phase 8's plan
+  text mentions a location, but neither `GoodsReceiptDetail` nor
+  `PurchaseDetail` carries a location field in the API responses (both
+  services assign the default location server-side). The UI does not invent
+  location data; every field the API does return is displayed. No backend
+  file was modified.
+- Added 50 keys to both `en.json` and `bn.json` for detail cards, permission
+  states, purchase posting/payments and validation; both catalogues are in
+  parity at 1,651 keys each and every new key is referenced.
+- Verification: all 10 Phase 8 wrappers have UI call sites; `npm run lint`
+  passes with no warnings, `npx tsc --noEmit` passes, `npm run build` passes
+  (65 routes).
 
 ---
 
