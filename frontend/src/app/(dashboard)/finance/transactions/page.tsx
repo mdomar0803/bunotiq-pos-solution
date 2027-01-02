@@ -15,9 +15,12 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Minus, Plus, type LucideIcon } from "lucide-react";
+import { Minus, Plus, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -28,7 +31,9 @@ import { Pagination } from "@/components/inventory/pagination";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
+  exportTransactionsCsv,
   listTransactions,
   type FinancialTransaction,
 } from "@/lib/api/finance";
@@ -68,6 +73,17 @@ export default function TransactionsPage() {
         source_type: source === "all" ? undefined : source,
       }),
     [page, source],
+  );
+
+  // The export reads the **same filters** as the ledger on screen (the
+  // search is over the rows the screen already holds, so it is not a
+  // server filter), so the download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportTransactionsCsv({
+        source_type: source === "all" ? undefined : source,
+      }),
+    t("exports.csv.filename", { what: t("finance.transactions.title") }),
   );
 
   const rows = transactions.data?.data ?? [];
@@ -187,12 +203,14 @@ export default function TransactionsPage() {
         title={t("finance.transactions.title")}
         description={t("finance.transactions.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            {t("reports.export")}
-          </ActionButton>
+          <CsvExportButton
+            busy={csv.exporting}
+            onClick={() => void csv.exportCsv()}
+          />
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard

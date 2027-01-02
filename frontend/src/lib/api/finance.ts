@@ -23,7 +23,7 @@
  * anything itself.
  */
 
-import { get, patch, post } from "@/lib/api/client";
+import { get, getText, patch, post } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDate,
@@ -141,6 +141,23 @@ export function listRegisterSessions(query?: {
   page_size?: number;
 }): Promise<ListResponse<RegisterSession>> {
   return get<ListResponse<RegisterSession>>("/cash-register-sessions", query);
+}
+
+/**
+ * The register sessions as CSV, with the same filters as
+ * `listRegisterSessions`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the
+ * session history shows.
+ */
+export function exportRegisterSessionsCsv(query?: {
+  cash_register_id?: string;
+  status?: string;
+  date_from?: IsoDate;
+  date_to?: IsoDate;
+}): Promise<string> {
+  return getText("/cash-register-sessions/export", query);
 }
 
 /** One register session. */
@@ -331,6 +348,23 @@ export function listExpenses(query?: {
   return get<ListResponse<Expense>>("/expenses", query);
 }
 
+/**
+ * The expenses as CSV, with the same filters as `listExpenses`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the
+ * expense book shows.
+ */
+export function exportExpensesCsv(query?: {
+  category?: ExpenseCategory;
+  status?: string;
+  date_from?: IsoDate;
+  date_to?: IsoDate;
+  search?: string;
+}): Promise<string> {
+  return getText("/expenses/export", query);
+}
+
 /** One expense. */
 export function getExpense(id: string): Promise<DataResponse<Expense>> {
   return get<DataResponse<Expense>>(`/expenses/${id}`);
@@ -436,6 +470,23 @@ export function listIncome(query?: {
   return get<ListResponse<IncomeEntry>>("/income", query);
 }
 
+/**
+ * The income entries as CSV, with the same filters as `listIncome`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the
+ * income book shows.
+ */
+export function exportIncomeCsv(query?: {
+  source?: IncomeSource;
+  status?: string;
+  date_from?: IsoDate;
+  date_to?: IsoDate;
+  search?: string;
+}): Promise<string> {
+  return getText("/income/export", query);
+}
+
 /** One income entry. */
 export function getIncome(id: string): Promise<DataResponse<IncomeEntry>> {
   return get<DataResponse<IncomeEntry>>(`/income/${id}`);
@@ -506,6 +557,24 @@ export function listTransactions(query?: {
   page_size?: number;
 }): Promise<ListResponse<FinancialTransaction>> {
   return get<ListResponse<FinancialTransaction>>("/transactions", query);
+}
+
+/**
+ * The financial ledger as CSV, with the same filters as
+ * `listTransactions`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the
+ * ledger shows.
+ */
+export function exportTransactionsCsv(query?: {
+  transaction_type?: string;
+  direction?: string;
+  source_type?: string;
+  date_from?: IsoDate;
+  date_to?: IsoDate;
+}): Promise<string> {
+  return getText("/transactions/export", query);
 }
 
 // --- shared vocabularies -------------------------------------------------------

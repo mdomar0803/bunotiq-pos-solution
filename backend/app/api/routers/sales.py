@@ -26,6 +26,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import CurrentUser, RequirePermission, require_csrf
@@ -346,32 +347,25 @@ async def create_sale(
     return {"data": summary.model_dump(mode="json")}
 
 
-@router.get(
-    "/sales",
-    response_model=list[SaleListItem],
-    dependencies=[Depends(_view_sales)],
-    summary="The sales ledger",
-)
-async def list_sales(
+async def _sales_ledger_rows(
     session: SessionDep,
-    user: CurrentUser,
-    sale_status: Annotated[str | None, Query(alias="status")] = None,
-    payment_status: Annotated[str | None, Query()] = None,
-    customer_id: Annotated[uuid.UUID | None, Query()] = None,
-    cashier_id: Annotated[uuid.UUID | None, Query()] = None,
-    location_id: Annotated[uuid.UUID | None, Query()] = None,
-    date_from: Annotated[date | None, Query(alias="from")] = None,
-    date_to: Annotated[date | None, Query(alias="to")] = None,
-    search: Annotated[str | None, Query()] = None,
-    sort: Annotated[str, Query()] = "created_at",
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    *,
+    sale_status: str | None = None,
+    payment_status: str | None = None,
+    customer_id: uuid.UUID | None = None,
+    cashier_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    search: str | None = None,
+    sort: str = "created_at",
+    page: int,
+    page_size: int,
 ) -> list[SaleListItem]:
-    """The sales, newest first.
+    """The sales ledger rows — the read the list and the CSV export share.
 
-    The ledger the owner and the manager read. The filter set is the one
-    the sales page needs: the status, the payment status, the customer,
-    the cashier, the location and the sale number.
+    The export carries the **same filters and the same figures** as the
+    ledger on screen: a different rendering, not a different calculation.
 
     `from` and `to` are **business dates** in the pharmacy's timezone
     (`Asia/Dhaka`), not UTC days, so a sale posted at 09:00 local belongs
@@ -453,6 +447,108 @@ async def list_sales(
         )
         for sale in rows
     ]
+
+
+@router.get(
+    "/sales",
+    response_model=list[SaleListItem],
+    dependencies=[Depends(_view_sales)],
+    summary="The sales ledger",
+)
+async def list_sales(
+    session: SessionDep,
+    user: CurrentUser,
+    sale_status: Annotated[str | None, Query(alias="status")] = None,
+    payment_status: Annotated[str | None, Query()] = None,
+    customer_id: Annotated[uuid.UUID | None, Query()] = None,
+    cashier_id: Annotated[uuid.UUID | None, Query()] = None,
+    location_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    search: Annotated[str | None, Query()] = None,
+    sort: Annotated[str, Query()] = "created_at",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> list[SaleListItem]:
+    """The sales, newest first.
+
+    The ledger the owner and the manager read. The filter set is the one
+    the sales page needs: the status, the payment status, the customer,
+    the cashier, the location and the sale number.
+    """
+    return await _sales_ledger_rows(
+        session,
+        sale_status=sale_status,
+        payment_status=payment_status,
+        customer_id=customer_id,
+        cashier_id=cashier_id,
+        location_id=location_id,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/sales/export",
+    dependencies=[Depends(_view_sales)],
+    summary="The sales ledger as CSV",
+)
+async def export_sales(
+    session: SessionDep,
+    user: CurrentUser,
+    sale_status: Annotated[str | None, Query(alias="status")] = None,
+    payment_status: Annotated[str | None, Query()] = None,
+    customer_id: Annotated[uuid.UUID | None, Query()] = None,
+    cashier_id: Annotated[uuid.UUID | None, Query()] = None,
+    location_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> Response:
+    """The sales ledger as CSV, with the same filters as `GET /sales`.
+
+    The ledger is read **in full** — page by page — so an export never
+    silently stops at one screen's worth of rows. Nothing disappears
+    without a human seeing it.
+    """
+    columns = [
+        "sale_number",
+        "created_at",
+        "status",
+        "payment_status",
+        "customer_name",
+        "subtotal",
+        "tax_total",
+        "grand_total",
+        "paid_amount",
+        "balance_due",
+    ]
+    rows: list[dict[str, object]] = []
+    page = 1
+    while True:
+        chunk = await _sales_ledger_rows(
+            session,
+            sale_status=sale_status,
+            payment_status=payment_status,
+            customer_id=customer_id,
+            cashier_id=cashier_id,
+            location_id=location_id,
+            date_from=date_from,
+            date_to=date_to,
+            search=search,
+            page=page,
+            page_size=500,
+        )
+        rows.extend(item.model_dump(mode="json") for item in chunk)
+        if len(chunk) < 500:
+            break
+        page += 1
+
+    return csv_response(f"sales-{date.today().isoformat()}.csv", columns, rows)
 
 
 @router.get(

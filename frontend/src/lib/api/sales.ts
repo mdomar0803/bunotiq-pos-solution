@@ -12,7 +12,7 @@
  * The POS calls it on every cart change and renders the answer.
  */
 
-import { get, patch, post } from "@/lib/api/client";
+import { get, getText, patch, post } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDateTime,
@@ -504,6 +504,26 @@ export function listSales(query?: {
   page_size?: number;
 }): Promise<SaleListItem[]> {
   return get<SaleListItem[]>("/sales", query);
+}
+
+/**
+ * The sales ledger as CSV, with the same filters as `listSales`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the ledger
+ * shows.
+ */
+export function exportSalesCsv(query?: {
+  status?: string;
+  payment_status?: string;
+  customer_id?: string;
+  cashier_id?: string;
+  location_id?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+}): Promise<string> {
+  return getText("/sales/export", query);
 }
 
 /** The tenders the till accepts. */

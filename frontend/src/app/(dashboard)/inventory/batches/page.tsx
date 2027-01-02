@@ -18,9 +18,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, History } from "lucide-react";
+import { History } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -32,7 +36,14 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listMedicines, listMedicineBatches, type Batch, type Medicine } from "@/lib/api/catalogue";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import {
+  exportMedicineBatchesCsv,
+  listMedicines,
+  listMedicineBatches,
+  type Batch,
+  type Medicine,
+} from "@/lib/api/catalogue";
 import { formatCurrency, formatDate, formatQuantity } from "@/lib/format";
 
 export default function BatchesPage() {
@@ -56,6 +67,14 @@ export default function BatchesPage() {
     () =>
       medicineId ? listMedicineBatches(medicineId) : Promise.resolve([]),
     [medicineId],
+  );
+
+  // The export is the batches of the **chosen** medicine — there is no
+  // all-batches export, and the button stays disabled until a medicine
+  // is picked.
+  const csv = useCsvExport(
+    () => exportMedicineBatchesCsv(medicineId),
+    t("exports.csv.filename", { what: t("inventory.batches.title") }),
   );
 
   const medicineOptions = useMemo(
@@ -180,12 +199,15 @@ export default function BatchesPage() {
         title={t("inventory.batches.title")}
         description={t("inventory.batches.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            {t("inventory.medicines.export")}
-          </ActionButton>
+          <CsvExportButton
+            busy={csv.exporting}
+            disabled={!medicineId}
+            onClick={() => void csv.exportCsv()}
+          />
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <Toolbar className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchField

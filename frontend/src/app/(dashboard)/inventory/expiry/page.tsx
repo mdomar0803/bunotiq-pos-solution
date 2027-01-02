@@ -20,10 +20,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Ban, CircleAlert, Clock, Download, TriangleAlert } from "lucide-react";
+import { Ban, CircleAlert, Clock, TriangleAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -37,7 +40,13 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listExpiringBatches, listStock, type ExpiringBatch } from "@/lib/api/stock";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import {
+  exportExpiringBatchesCsv,
+  listExpiringBatches,
+  listStock,
+  type ExpiringBatch,
+} from "@/lib/api/stock";
 import { formatDate, formatQuantity } from "@/lib/format";
 
 type FilterKey = "all" | "expired" | "7" | "30" | "90";
@@ -66,6 +75,15 @@ export default function ExpiryManagementPage() {
   const expiring = useResource<ExpiringBatch[]>(
     () => listExpiringBatches({ within_days: 90, page_size: 100 }),
     [],
+  );
+
+  // The export is the **expiring read** — the same `within_days` the
+  // list above uses. The already-expired batches are a second read the
+  // server keeps apart, and the CSV carries the one the button sits
+  // above.
+  const csv = useCsvExport(
+    () => exportExpiringBatchesCsv({ within_days: 90 }),
+    t("exports.csv.filename", { what: t("inventory.expiry.title") }),
   );
 
   // The batches already expired that still hold stock. These are the
@@ -215,12 +233,14 @@ export default function ExpiryManagementPage() {
         title={t("inventory.expiry.title")}
         description={t("inventory.expiry.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            {t("inventory.expiry.exportReport")}
-          </ActionButton>
+          <CsvExportButton
+            busy={csv.exporting}
+            onClick={() => void csv.exportCsv()}
+          />
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {summary.map((item) => (

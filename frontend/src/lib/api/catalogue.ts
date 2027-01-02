@@ -16,7 +16,7 @@
  * "tablet" on one screen and "paracetamol" on another.
  */
 
-import { del, get, patch, post } from "@/lib/api/client";
+import { del, get, getText, patch, post } from "@/lib/api/client";
 import type { ReferenceRef } from "@/lib/api/types";
 
 /** One medicine category. */
@@ -252,6 +252,20 @@ export function listMedicines(
   return get<Medicine[]>("/medicines", query);
 }
 
+/**
+ * The medicine list as CSV, with the same filters as `listMedicines`
+ * minus the paging.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the list
+ * shows.
+ */
+export function exportMedicinesCsv(
+  query?: Omit<MedicineQuery, "sort" | "page" | "page_size">,
+): Promise<string> {
+  return getText("/medicines/export", query);
+}
+
 /** One medicine in full. */
 export function getMedicine(
   id: string,
@@ -303,6 +317,19 @@ export function listBarcodes(query?: {
   barcode?: string;
 }): Promise<Barcode[]> {
   return get<Barcode[]>("/barcodes", query);
+}
+
+/**
+ * The barcode register as CSV, with the same filters as `listBarcodes`.
+ *
+ * The barcode read has no pagination, so the export is the whole
+ * register, not one screen's worth of it.
+ */
+export function exportBarcodesCsv(query?: {
+  medicine_id?: string;
+  barcode?: string;
+}): Promise<string> {
+  return getText("/barcodes/export", query);
 }
 
 /** Resolve a barcode **exactly**. */
@@ -369,6 +396,18 @@ export function listMedicineBatches(
   query?: { include_inactive?: boolean },
 ): Promise<Batch[]> {
   return get<Batch[]>(`/medicines/${medicineId}/batches`, query);
+}
+
+/**
+ * The batches of one medicine as CSV, **expiry ascending**.
+ *
+ * There is no all-batches export — a batches CSV is always the batches
+ * of the medicine named in the path.
+ */
+export function exportMedicineBatchesCsv(
+  medicineId: string,
+): Promise<string> {
+  return getText(`/medicines/${medicineId}/batches/export`);
 }
 
 // --- the reference-data writes ---------------------------------------------

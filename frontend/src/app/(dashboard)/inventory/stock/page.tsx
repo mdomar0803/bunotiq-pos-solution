@@ -24,9 +24,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, History, Lock } from "lucide-react";
+import { History, Lock } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -38,7 +42,8 @@ import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listStock, type StockLevel } from "@/lib/api/stock";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import { exportStockCsv, listStock, type StockLevel } from "@/lib/api/stock";
 import { formatQuantity } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -72,6 +77,19 @@ export default function StockLevelsPage() {
           })
         : Promise.resolve([]),
     [canView, status],
+  );
+
+  // The export reads the **same filters** as the list on screen, so the
+  // download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportStockCsv({
+        stock_status:
+          status === "all"
+            ? undefined
+            : (status as "in_stock" | "low" | "out_of_stock"),
+      }),
+    t("exports.csv.filename", { what: t("inventory.stock.title") }),
   );
 
   // The stock list has no `search` parameter, so the search here is
@@ -242,12 +260,14 @@ export default function StockLevelsPage() {
         title={t("inventory.stock.title")}
         description={t("inventory.stock.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            {t("inventory.medicines.export")}
-          </ActionButton>
+          <CsvExportButton
+            busy={csv.exporting}
+            onClick={() => void csv.exportCsv()}
+          />
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <Toolbar className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchField

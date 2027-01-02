@@ -34,6 +34,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import (
@@ -186,27 +187,22 @@ async def _quotation_summary(
 # --- the list and the one ---------------------------------------------------
 
 
-@router.get(
-    "/quotations",
-    response_model=list[QuotationListItem],
-    dependencies=[Depends(_manage_quotations)],
-    summary="The quotations",
-)
-async def list_quotations(
+async def _quotation_list_items(
     session: SessionDep,
-    user: CurrentUser,
-    quotation_status: Annotated[
-        str | None, Query(alias="status", max_length=20)
-    ] = None,
-    customer_id: Annotated[uuid.UUID | None, Query()] = None,
-    location_id: Annotated[uuid.UUID | None, Query()] = None,
-    date_from: Annotated[date | None, Query(alias="from")] = None,
-    date_to: Annotated[date | None, Query(alias="to")] = None,
-    search: Annotated[str | None, Query()] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
-    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+    *,
+    quotation_status: str | None = None,
+    customer_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    search: str | None = None,
+    page: int,
+    page_size: int,
 ) -> list[QuotationListItem]:
-    """The quotations, newest first.
+    """The quotation list rows — the read the list and the CSV export share.
+
+    The export carries the **same filters and the same figures** as the
+    list on screen: a different rendering, not a different calculation.
 
     `from` and `to` are **business dates** in the pharmacy's timezone
     (`Asia/Dhaka`), so a quotation raised at 09:00 local belongs to that
@@ -269,6 +265,104 @@ async def list_quotations(
         )
         for row in rows
     ]
+
+
+@router.get(
+    "/quotations",
+    response_model=list[QuotationListItem],
+    dependencies=[Depends(_manage_quotations)],
+    summary="The quotations",
+)
+async def list_quotations(
+    session: SessionDep,
+    user: CurrentUser,
+    quotation_status: Annotated[
+        str | None, Query(alias="status", max_length=20)
+    ] = None,
+    customer_id: Annotated[uuid.UUID | None, Query()] = None,
+    location_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    search: Annotated[str | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> list[QuotationListItem]:
+    """The quotations, newest first.
+
+    `from` and `to` are **business dates** in the pharmacy's timezone
+    (`Asia/Dhaka`), so a quotation raised at 09:00 local belongs to that
+    day however the UTC clock falls.
+    """
+    return await _quotation_list_items(
+        session,
+        quotation_status=quotation_status,
+        customer_id=customer_id,
+        location_id=location_id,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/quotations/export",
+    dependencies=[Depends(_manage_quotations)],
+    summary="The quotations as CSV",
+)
+async def export_quotations(
+    session: SessionDep,
+    user: CurrentUser,
+    quotation_status: Annotated[
+        str | None, Query(alias="status", max_length=20)
+    ] = None,
+    customer_id: Annotated[uuid.UUID | None, Query()] = None,
+    location_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> Response:
+    """The quotations as CSV, with the same filters as `GET /quotations`.
+
+    The list is read **in full** — page by page — so an export never
+    silently stops at one screen's worth of rows. Nothing disappears
+    without a human seeing it.
+    """
+    columns = [
+        "quotation_number",
+        "quotation_date",
+        "valid_until",
+        "status",
+        "customer_name",
+        "subtotal",
+        "discount_total",
+        "tax_total",
+        "grand_total",
+        "item_count",
+    ]
+    rows: list[dict[str, object]] = []
+    page = 1
+    while True:
+        chunk = await _quotation_list_items(
+            session,
+            quotation_status=quotation_status,
+            customer_id=customer_id,
+            location_id=location_id,
+            date_from=date_from,
+            date_to=date_to,
+            search=search,
+            page=page,
+            page_size=500,
+        )
+        rows.extend(item.model_dump(mode="json") for item in chunk)
+        if len(chunk) < 500:
+            break
+        page += 1
+
+    return csv_response(
+        f"quotations-{date.today().isoformat()}.csv", columns, rows
+    )
 
 
 @router.get(

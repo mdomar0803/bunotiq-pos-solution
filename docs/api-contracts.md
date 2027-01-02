@@ -2272,6 +2272,51 @@ the documents' own tax snapshots.
 money owed are not the same thing, and a report that added them together
 would report a number that means nothing.
 
+### List CSV exports
+
+The seven reports answer their CSV on the report endpoint itself
+(`format=csv`). The **list screens** export through dedicated endpoints,
+because a paginated ledger must be exported **in full** — page by page,
+never silently truncated to one screen's worth of rows. Nothing disappears
+without a human seeing it.
+
+| Endpoint | Permission | Screens served |
+|---|---|---|
+| `GET /api/v1/sales/export` | `sales.view` | Sales, Invoices, Payments |
+| `GET /api/v1/quotations/export` | `sales.manage_quotations` | Quotations |
+| `GET /api/v1/staff/export` | `settings.manage_staff` | Staff |
+| `GET /api/v1/medicines/export` | `inventory.view_medicines` | Medicines |
+| `GET /api/v1/medicines/{medicine_id}/batches/export` | `inventory.manage_batches` | Batches |
+| `GET /api/v1/barcodes/export` | `inventory.barcode_management` | Barcodes |
+| `GET /api/v1/stock/export` | `stock.view` | Stock |
+| `GET /api/v1/stock/expiring/export` | `stock.view` | Expiry |
+| `GET /api/v1/stock-adjustments/export` | `stock.view` | Adjustments |
+| `GET /api/v1/stock-transfers/export` | `stock.view` | Transfers |
+| `GET /api/v1/transactions/export` | `finance.view_transactions` | Transactions |
+| `GET /api/v1/income/export` | `finance.view_transactions` | Income |
+| `GET /api/v1/expenses/export` | `finance.manage_expenses` | Expenses |
+| `GET /api/v1/cash-register-sessions/export` | `finance.cash_register` | Cash register |
+
+**The export carries the same filters as the list it mirrors** — the same
+query parameters, minus pagination and sorting — so the download is the
+list the user is looking at, not a re-run of it. Each export enforces the
+**same permission** as the list endpoint: downloading a ledger is reading
+it.
+
+**Response `200`** — `text/csv; charset=utf-8` with a
+`Content-Disposition: attachment` filename.
+
+**The columns are the stable snake_case field names** the JSON answers
+with, not display labels: a spreadsheet a macro reads must not change its
+headers when the interface language changes. Money and quantities are
+written **as the server stores them** (`48250.00`, never `48250`); statuses
+are the **raw machine codes** (`posted`, `partially_returned`), which the
+frontend renders through the message catalogue on screen.
+
+Where a list's ordering has no unique tiebreak (stock levels, expiring
+batches) the export reads in one call rather than paging, so a row cannot
+be duplicated or skipped across a page boundary.
+
 ---
 
 ## 11. Dashboard and notifications

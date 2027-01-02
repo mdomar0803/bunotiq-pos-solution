@@ -20,7 +20,6 @@ import {
   Banknote,
   Clock,
   DollarSign,
-  Download,
   Lock,
   Plus,
   ShoppingCart,
@@ -30,6 +29,10 @@ import {
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -53,8 +56,10 @@ import {
 import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   closeRegisterSession,
+  exportRegisterSessionsCsv,
   listCashMovements,
   listCashRegisters,
   listRegisterSessions,
@@ -243,6 +248,15 @@ export default function CashRegisterPage() {
 
   const sessionRows: RegisterSession[] = sessions.data?.data ?? [];
 
+  // The export downloads the **session history** — the ledger the
+  // sessions table below shows, unfiltered, from the first drawer ever
+  // opened to this one. The movements on screen belong to the open
+  // drawer only; the history is what a reconciliation reads.
+  const csv = useCsvExport(
+    () => exportRegisterSessionsCsv(),
+    t("exports.csv.filename", { what: t("finance.cashRegister.title") }),
+  );
+
   const sessionColumns: TableColumn<RegisterSession>[] = [
     {
       header: t("finance.cashRegister.selectRegister"),
@@ -371,10 +385,10 @@ export default function CashRegisterPage() {
         description={t("finance.cashRegister.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton variant="outline" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" strokeWidth={1.9} />
               {t("finance.cashRegister.newRegister")}
@@ -393,6 +407,8 @@ export default function CashRegisterPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg border border-line bg-panel p-4">

@@ -15,9 +15,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -30,7 +34,8 @@ import { RecordPaymentModal } from "@/components/finance/record-payment-modal";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listSales, type SaleListItem } from "@/lib/api/sales";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import { exportSalesCsv, listSales, type SaleListItem } from "@/lib/api/sales";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 const pageSize = 10;
@@ -59,6 +64,17 @@ export default function PaymentsPage() {
         payment_status: status === "all" ? undefined : status,
       }),
     [page, status],
+  );
+
+  // The export carries the **same filter** the list on screen carries —
+  // the payment status. The search box filters the rows the server
+  // sent, so there is nothing extra to pass.
+  const csv = useCsvExport(
+    () =>
+      exportSalesCsv({
+        payment_status: status === "all" ? undefined : status,
+      }),
+    t("exports.csv.filename", { what: t("finance.payments.title") }),
   );
 
   const total = sales.data?.length ?? 0;
@@ -167,10 +183,10 @@ export default function PaymentsPage() {
         description={t("finance.payments.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               {t("finance.payments.record")}
@@ -178,6 +194,8 @@ export default function PaymentsPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <SummaryCard

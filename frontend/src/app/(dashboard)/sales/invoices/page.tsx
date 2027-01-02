@@ -17,9 +17,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Eye, FileText, Printer } from "lucide-react";
+import { Eye, FileText, Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
@@ -33,7 +37,8 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listSales, type SaleListItem } from "@/lib/api/sales";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import { exportSalesCsv, listSales, type SaleListItem } from "@/lib/api/sales";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 const PAGE_SIZE = 24;
@@ -57,6 +62,18 @@ export default function InvoicesPage() {
         search: query.trim() || undefined,
       }),
     [query, status, page],
+  );
+
+  // The export reads the **same filters** as the list on screen, so
+  // the download is the list the user is looking at. The status select
+  // here is a **payment** status, because an invoice is a posted sale.
+  const csv = useCsvExport(
+    () =>
+      exportSalesCsv({
+        payment_status: status === "all" ? undefined : status,
+        search: query.trim() || undefined,
+      }),
+    t("exports.csv.filename", { what: t("invoices.title") }),
   );
 
   const rows = useMemo(() => {
@@ -83,12 +100,14 @@ export default function InvoicesPage() {
         title={t("invoices.title")}
         description={t("invoices.subtitle")}
         actions={
-          <ActionButton variant="outline">
-            <Download className="size-4" strokeWidth={1.9} />
-            {t("invoices.exportAll")}
-          </ActionButton>
+          <CsvExportButton
+            busy={csv.exporting}
+            onClick={() => void csv.exportCsv()}
+          />
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <Toolbar className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <SearchField

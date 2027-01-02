@@ -11,7 +11,7 @@
  * role list, and they are guarded by the administrator's permissions.
  */
 
-import { del, get, patch, post, put } from "@/lib/api/client";
+import { del, get, getText, patch, post, put } from "@/lib/api/client";
 
 /** One role a member holds. */
 export type StaffRoleSummary = {
@@ -127,6 +127,19 @@ export function listStaff(query?: {
   status?: "active" | "inactive" | "disabled";
 }): Promise<StaffMember[]> {
   return get<StaffMember[]>("/staff", query);
+}
+
+/**
+ * The staff register as CSV, with the same `status` filter as
+ * `listStaff`.
+ *
+ * The text is returned **as the server wrote it** — the register in
+ * full, not one screen's worth of it.
+ */
+export function exportStaffCsv(query?: {
+  status?: string;
+}): Promise<string> {
+  return getText("/staff/export", query);
 }
 
 /** One staff account. */

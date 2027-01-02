@@ -14,9 +14,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -37,8 +41,10 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   EXPENSE_CATEGORIES,
+  exportExpensesCsv,
   listExpenses,
   type Expense,
   type ExpenseCategory,
@@ -89,6 +95,18 @@ export default function ExpensesPage() {
           })
         : Promise.resolve(null),
     [page, category, query, canManage],
+  );
+
+  // The export reads the **same filters** as the expense book on screen,
+  // so the download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportExpensesCsv({
+        category:
+          category === "all" ? undefined : (category as ExpenseCategory),
+        search: query.trim() || undefined,
+      }),
+    t("exports.csv.filename", { what: t("finance.expenses.title") }),
   );
 
   const rows = expenses.data?.data ?? [];
@@ -245,10 +263,10 @@ export default function ExpensesPage() {
         description={t("finance.expenses.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton variant="primary" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               {t("finance.expenses.add")}
@@ -256,6 +274,8 @@ export default function ExpensesPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard

@@ -29,9 +29,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -48,9 +52,11 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   acceptQuotation,
   convertQuotationToSale,
+  exportQuotationsCsv,
   listQuotations,
   newIdempotencyKey,
   rejectQuotation,
@@ -100,6 +106,19 @@ export default function QuotationsPage() {
       (quotation.customer_name ?? "").toLowerCase().includes(term),
     );
   }, [quotations.data, query]);
+
+  // The export reads the **same filters** as the list on screen, so
+  // the download is the list the user is looking at. The customer name
+  // is filtered on the rows the server sent, so there is nothing extra
+  // to pass.
+  const csv = useCsvExport(
+    () =>
+      exportQuotationsCsv({
+        status: status === "all" ? undefined : status,
+        search: query.trim() || undefined,
+      }),
+    t("exports.csv.filename", { what: t("quotations.title") }),
+  );
 
   const statusOptions = [
     { value: "all", label: t("common.all") },
@@ -308,10 +327,10 @@ export default function QuotationsPage() {
         description={t("quotations.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton variant="primary" onClick={() => setFormOpen(true)}>
               <Plus className="size-4" strokeWidth={2.2} />
               {t("quotations.new")}
@@ -319,6 +338,8 @@ export default function QuotationsPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard

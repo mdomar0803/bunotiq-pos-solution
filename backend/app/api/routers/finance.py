@@ -25,6 +25,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import (
@@ -266,6 +267,74 @@ async def list_cash_register_sessions(
             for register_session in page_rows
         ],
         meta=build_page_meta(page, page_size, total),
+    )
+
+
+@router.get(
+    "/cash-register-sessions/export",
+    dependencies=[Depends(_cash_register)],
+    summary="The register sessions as CSV",
+)
+async def export_cash_register_sessions(
+    session: SessionDep,
+    user: CurrentUser,
+    cash_register_id: Annotated[uuid.UUID | None, Query()] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+) -> Response:
+    """The register sessions as CSV, with the same filters as
+    `GET /cash-register-sessions`.
+
+    The session history is read **in full** — every matching session, not
+    one page's worth — because a drawer's ledger is only as good as its
+    oldest row: a reconciliation exported half-way is a reconciliation
+    that cannot be checked. Nothing disappears without a human seeing it.
+    """
+    rows = await finance_service.list_register_sessions(
+        session,
+        cash_register_id=cash_register_id,
+        status=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+    )
+
+    register_names: dict[uuid.UUID, str | None] = {}
+    for register_session in rows:
+        if register_session.cash_register_id not in register_names:
+            register = await finance_service.get_register(
+                session, register_session.cash_register_id
+            )
+            register_names[register_session.cash_register_id] = (
+                register.name if register else None
+            )
+
+    columns = [
+        "register_name",
+        "status",
+        "opened_at",
+        "closed_at",
+        "opening_float",
+        "closing_counted",
+        "expected_cash",
+        "variance_amount",
+        "variance_note",
+        "total_sales_amount",
+        "total_cash_in",
+        "total_cash_out",
+    ]
+    export_rows: list[dict[str, object]] = [
+        _session_payload(
+            register_session,
+            register_names.get(register_session.cash_register_id),
+        ).model_dump(mode="json")
+        for register_session in rows
+    ]
+
+    return csv_response(
+        f"cash-register-sessions-{date.today().isoformat()}.csv",
+        columns,
+        export_rows,
     )
 
 
@@ -527,6 +596,55 @@ async def list_expenses(
     )
 
 
+@router.get(
+    "/expenses/export",
+    dependencies=[Depends(_manage_expenses)],
+    summary="The expenses as CSV",
+)
+async def export_expenses(
+    session: SessionDep,
+    user: CurrentUser,
+    category: Annotated[str | None, Query()] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> Response:
+    """The expenses as CSV, with the same filters as `GET /expenses`.
+
+    The expense book is read **in full** — every matching row, not one
+    page's worth — so an export is the book the screen shows rather than
+    its first page. Money that left the shop must be traceable to the
+    last row, and nothing disappears without a human seeing it.
+    """
+    columns = [
+        "expense_number",
+        "expense_date",
+        "category",
+        "description",
+        "vendor_name",
+        "amount",
+        "tax_amount",
+        "payment_method_code",
+        "status",
+        "created_at",
+    ]
+    rows = await finance_service.list_expenses(
+        session,
+        category=category,
+        status=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
+
+    return csv_response(
+        f"expenses-{date.today().isoformat()}.csv",
+        columns,
+        [_expense_payload(expense).model_dump(mode="json") for expense in rows],
+    )
+
+
 @router.post(
     "/expenses",
     response_model=DataResponse[ExpenseSummary],
@@ -724,6 +842,54 @@ async def list_income(
     )
 
 
+@router.get(
+    "/income/export",
+    dependencies=[Depends(_view_transactions)],
+    summary="The income entries as CSV",
+)
+async def export_income(
+    session: SessionDep,
+    user: CurrentUser,
+    source: Annotated[str | None, Query()] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> Response:
+    """The income entries as CSV, with the same filters as `GET /income`.
+
+    The income book is read **in full** — every matching row, not one
+    page's worth — so an export is the book the screen shows rather than
+    its first page. Money that arrived outside the till must be traceable
+    to the last row, and nothing disappears without a human seeing it.
+    """
+    columns = [
+        "income_number",
+        "income_date",
+        "source",
+        "description",
+        "amount",
+        "payment_method_code",
+        "reference_type",
+        "status",
+        "created_at",
+    ]
+    rows = await finance_service.list_income(
+        session,
+        source=source,
+        status=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
+
+    return csv_response(
+        f"income-{date.today().isoformat()}.csv",
+        columns,
+        [_income_payload(income).model_dump(mode="json") for income in rows],
+    )
+
+
 @router.post(
     "/income",
     response_model=DataResponse[IncomeSummary],
@@ -888,4 +1054,65 @@ async def list_financial_transactions(
     return ListResponse(
         data=[_transaction_payload(row) for row in page_rows],
         meta=build_page_meta(page, page_size, total),
+    )
+
+
+@router.get(
+    "/transactions/export",
+    dependencies=[Depends(_view_transactions)],
+    summary="The financial ledger as CSV",
+)
+async def export_financial_transactions(
+    session: SessionDep,
+    user: CurrentUser,
+    transaction_type: Annotated[str | None, Query()] = None,
+    direction: Annotated[str | None, Query()] = None,
+    source_type: Annotated[str | None, Query()] = None,
+    party_type: Annotated[str | None, Query()] = None,
+    party_id: Annotated[uuid.UUID | None, Query()] = None,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+    search: Annotated[str | None, Query()] = None,
+) -> Response:
+    """The financial ledger as CSV, with the same filters as
+    `GET /transactions`.
+
+    The ledger is read **in full** — every matching row, not one page's
+    worth — so an export is the ledger the screen shows rather than its
+    first page. The ledger is the register over every other record's
+    money, and a register that stops mid-way cannot be totalled.
+    Nothing disappears without a human seeing it.
+    """
+    columns = [
+        "transaction_code",
+        "transaction_type",
+        "direction",
+        "transaction_date",
+        "amount",
+        "currency_code",
+        "source_type",
+        "source_number",
+        "party_type",
+        "description",
+        "created_at",
+    ]
+    rows = await finance_service.list_financial_transactions(
+        session,
+        transaction_type=transaction_type,
+        direction=direction,
+        source_type=source_type,
+        party_type=party_type,
+        party_id=party_id,
+        date_from=date_from,
+        date_to=date_to,
+        search=search,
+    )
+
+    return csv_response(
+        f"transactions-{date.today().isoformat()}.csv",
+        columns,
+        [
+            _transaction_payload(transaction).model_dump(mode="json")
+            for transaction in rows
+        ],
     )

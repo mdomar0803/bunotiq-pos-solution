@@ -23,7 +23,7 @@
  * conversion cannot post two sales.
  */
 
-import { get, patch, post } from "@/lib/api/client";
+import { get, getText, patch, post } from "@/lib/api/client";
 import type {
   DataResponse,
   IsoDate,
@@ -242,6 +242,24 @@ export function listQuotations(query?: {
   page_size?: number;
 }): Promise<QuotationListItem[]> {
   return get<QuotationListItem[]>("/quotations", query);
+}
+
+/**
+ * The quotations as CSV, with the same filters as `listQuotations`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the list
+ * shows.
+ */
+export function exportQuotationsCsv(query?: {
+  status?: string;
+  customer_id?: string;
+  location_id?: string;
+  from?: string;
+  to?: string;
+  search?: string;
+}): Promise<string> {
+  return getText("/quotations/export", query);
 }
 
 /** One quotation, with its lines. */

@@ -28,7 +28,7 @@
  * check.
  */
 
-import { get, post } from "@/lib/api/client";
+import { get, getText, post } from "@/lib/api/client";
 import type { DataResponse } from "@/lib/api/types";
 import { newIdempotencyKey } from "@/lib/api/purchasing";
 
@@ -129,6 +129,19 @@ export function listStock(query?: StockQuery): Promise<StockLevel[]> {
   return get<StockLevel[]>("/stock", query);
 }
 
+/**
+ * The stock levels as CSV, with the same filters as `listStock`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the page
+ * shows.
+ */
+export function exportStockCsv(
+  query?: Omit<StockQuery, "page" | "page_size">,
+): Promise<string> {
+  return getText("/stock/export", query);
+}
+
 /** The movement ledger for a batch, newest first. */
 export function listBatchMovements(
   batchId: string,
@@ -154,6 +167,19 @@ export function listExpiringBatches(query?: {
   page_size?: number;
 }): Promise<ExpiringBatch[]> {
   return get<ExpiringBatch[]>("/stock/expiring", query);
+}
+
+/**
+ * The batches about to expire as CSV, with the same `within_days`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the page
+ * shows.
+ */
+export function exportExpiringBatchesCsv(query?: {
+  within_days?: number;
+}): Promise<string> {
+  return getText("/stock/expiring/export", query);
 }
 
 /** The stock adjustment types the contract defines — all five. */
@@ -384,6 +410,20 @@ export function listStockAdjustments(
   return get<StockAdjustmentSummary[]>("/stock-adjustments", query);
 }
 
+/**
+ * The adjustments as CSV, with the same filters as
+ * `listStockAdjustments`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the page
+ * shows.
+ */
+export function exportStockAdjustmentsCsv(
+  query?: Omit<StockAdjustmentQuery, "page" | "page_size">,
+): Promise<string> {
+  return getText("/stock-adjustments/export", query);
+}
+
 /** One adjustment, with its lines. */
 export function getStockAdjustment(
   id: string,
@@ -413,6 +453,19 @@ export function listStockTransfers(
   query?: StockTransferQuery,
 ): Promise<StockTransferSummary[]> {
   return get<StockTransferSummary[]>("/stock-transfers", query);
+}
+
+/**
+ * The transfers as CSV, with the same filters as `listStockTransfers`.
+ *
+ * The text is returned **as the server wrote it** — the decimal strings,
+ * not reformatted numbers, so a spreadsheet reads the figures the page
+ * shows.
+ */
+export function exportStockTransfersCsv(
+  query?: Omit<StockTransferQuery, "page" | "page_size">,
+): Promise<string> {
+  return getText("/stock-transfers/export", query);
 }
 
 /** One transfer, with its lines. */

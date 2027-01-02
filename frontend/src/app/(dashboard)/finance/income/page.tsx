@@ -18,13 +18,16 @@ import { useMemo, useState } from "react";
 import {
   Briefcase,
   DollarSign,
-  Download,
   FileText,
   Plus,
   TrendingUp,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -44,8 +47,10 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   INCOME_SOURCES,
+  exportIncomeCsv,
   listIncome,
   type IncomeEntry,
   type IncomeSource,
@@ -91,6 +96,17 @@ export default function IncomePage() {
           })
         : Promise.resolve(null),
     [page, source, query, canView],
+  );
+
+  // The export reads the **same filters** as the income book on screen,
+  // so the download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportIncomeCsv({
+        source: source === "all" ? undefined : (source as IncomeSource),
+        search: query.trim() || undefined,
+      }),
+    t("exports.csv.filename", { what: t("finance.income.title") }),
   );
 
   const rows = income.data?.data ?? [];
@@ -234,10 +250,10 @@ export default function IncomePage() {
         description={t("finance.income.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton onClick={() => setCreating(true)}>
               <Plus className="size-4" strokeWidth={1.9} />
               {t("finance.income.add")}
@@ -245,6 +261,8 @@ export default function IncomePage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <FinanceStatCard

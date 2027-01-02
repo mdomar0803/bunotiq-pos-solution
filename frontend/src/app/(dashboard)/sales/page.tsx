@@ -27,9 +27,13 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -51,7 +55,8 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { listSales, type SaleListItem } from "@/lib/api/sales";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import { exportSalesCsv, listSales, type SaleListItem } from "@/lib/api/sales";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 
 const PAGE_SIZE = 25;
@@ -87,6 +92,18 @@ export default function AllSalesPage() {
         search: query.trim() || undefined,
       }),
     [query, status, payment, page],
+  );
+
+  // The export reads the **same filters** as the ledger on screen, so
+  // the download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportSalesCsv({
+        status: status === "all" ? undefined : status,
+        payment_status: payment === "all" ? undefined : payment,
+        search: query.trim() || undefined,
+      }),
+    t("exports.csv.filename", { what: t("sales.title") }),
   );
 
   const rows = useMemo(() => {
@@ -239,10 +256,10 @@ export default function AllSalesPage() {
         description={t("sales.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("reports.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton
               variant="primary"
               onClick={() => router.push("/sales/pos")}
@@ -253,6 +270,8 @@ export default function AllSalesPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SummaryCard

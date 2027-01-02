@@ -20,9 +20,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Lock, Pill, Plus, SlidersHorizontal } from "lucide-react";
+import { Lock, Pill, Plus, SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -41,8 +45,10 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useSession } from "@/components/auth/session-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   deleteMedicine,
+  exportMedicinesCsv,
   listCategories,
   listMedicines,
   type Category,
@@ -115,6 +121,21 @@ export default function MedicinesPage() {
       });
     },
     [canView, query, category, status, page],
+  );
+
+  // The export reads the **same filters** as the list on screen, so
+  // the download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportMedicinesCsv({
+        search: query.trim() || undefined,
+        category_id: category === "all" ? undefined : category,
+        stock_status:
+          status === "all"
+            ? undefined
+            : (status as "in_stock" | "low" | "out_of_stock"),
+      }),
+    t("exports.csv.filename", { what: t("inventory.medicines.title") }),
   );
 
   const categoryOptions = useMemo(
@@ -275,6 +296,8 @@ export default function MedicinesPage() {
         }
       />
 
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
+
       {sessionLoading ? (
         <LoadingState />
       ) : !canView ? (
@@ -312,10 +335,10 @@ export default function MedicinesPage() {
                   <SlidersHorizontal className="size-4" strokeWidth={1.9} />
                   {t("inventory.medicines.filters")}
                 </ActionButton>
-                <ActionButton variant="outline">
-                  <Download className="size-4" strokeWidth={1.9} />
-                  {t("inventory.medicines.export")}
-                </ActionButton>
+                <CsvExportButton
+                  busy={csv.exporting}
+                  onClick={() => void csv.exportCsv()}
+                />
               </div>
             </div>
 

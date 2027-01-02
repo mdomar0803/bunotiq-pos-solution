@@ -18,8 +18,6 @@ The response is JSON by default and CSV on request. The CSV carries the
 calculation.
 """
 
-import csv
-import io
 import uuid
 from datetime import date, timedelta
 from typing import Annotated, Any, Literal
@@ -27,6 +25,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import (
@@ -103,22 +102,6 @@ def _default_window() -> tuple[date, date]:
     return today - timedelta(days=29), today
 
 
-def _csv_body(rows: list[dict[str, object]], columns: list[str]) -> str:
-    """The report's rows as CSV text.
-
-    The figures are written **as they came** — the decimal strings, not
-    reformatted numbers. A CSV that re-renders `48250.00` as `48250` is a
-    CSV that has lost the two decimals, and a spreadsheet will then read
-    it as a different number.
-    """
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=columns, extrasaction="ignore")
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({column: row.get(column, "") for column in columns})
-    return buffer.getvalue()
-
-
 def _validate_data(kind: str, data: dict[str, object]) -> Any:
     """The report's data, validated against its own schema.
 
@@ -180,16 +163,13 @@ async def get_report(
     )
 
     if format == "csv":
-        body = _csv_body(result.csv_rows, result.csv_columns)
-        return Response(
-            content=body,
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": (
-                    f'attachment; filename="{result.csv_name}-'
-                    f'{window.date_from.isoformat()}-to-{window.date_to.isoformat()}.csv"'
-                )
-            },
+        return csv_response(
+            (
+                f"{result.csv_name}-{window.date_from.isoformat()}"
+                f"-to-{window.date_to.isoformat()}.csv"
+            ),
+            result.csv_columns,
+            result.csv_rows,
         )
 
     return {

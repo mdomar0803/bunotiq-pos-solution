@@ -9,8 +9,9 @@ permission `settings.manage_staff` guards (api-contracts §2.9).
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.core.logging import get_logger
 from app.database.session import SessionDep
@@ -296,6 +297,52 @@ async def create_staff(
     await session.commit()
 
     return _summary(member)
+
+
+@router.get(
+    "/export",
+    dependencies=[Depends(_manage_staff)],
+    summary="The staff list as CSV",
+)
+async def export_staff(
+    session: SessionDep,
+    user: CurrentUser,
+    status_filter: Annotated[str | None, Query(alias="status", max_length=20)] = None,
+) -> Response:
+    """The staff register as CSV, with the same `status` filter as `GET /staff`.
+
+    The register is read **in full** — the list endpoint has no
+    pagination and neither does the export, so the download is the
+    register the screen shows rather than a slice of it.
+    """
+    from sqlalchemy import select
+
+    from app.models.staff_members import StaffMember
+
+    statement = select(StaffMember).where(StaffMember.deleted_at.is_(None))
+    if status_filter is not None:
+        statement = statement.where(StaffMember.status == status_filter)
+    statement = statement.order_by(StaffMember.full_name)
+
+    result = await session.execute(statement)
+    rows = [
+        _summary(member).model_dump(mode="json")
+        for member in result.scalars().all()
+    ]
+
+    columns = [
+        "staff_code",
+        "full_name",
+        "email",
+        "username",
+        "phone",
+        "language",
+        "status",
+        "is_owner",
+        "last_login_at",
+        "created_at",
+    ]
+    return csv_response("staff.csv", columns, rows)
 
 
 @router.get(

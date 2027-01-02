@@ -29,6 +29,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import (
@@ -183,6 +184,56 @@ async def create_stock_adjustment(
 
 
 @router.get(
+    "/stock-adjustments/export",
+    dependencies=[Depends(_view_stock)],
+    summary="The stock adjustments as CSV",
+)
+async def export_stock_adjustments(
+    session: SessionDep,
+    user: CurrentUser,
+    location_id: Annotated[uuid.UUID | None, Query()] = None,
+    adjustment_type: Annotated[str | None, Query(max_length=30)] = None,
+    document_status: Annotated[str | None, Query(alias="status", max_length=20)] = None,
+) -> Response:
+    """The adjustments as CSV, with the same filters as the list.
+
+    The export is the **list on screen** — the same filters, the same
+    rows — read in full, page by page, so a ledger that grew past one
+    page is exported whole rather than silently truncated. Nothing
+    disappears without a human seeing it.
+    """
+    columns = [
+        "adjustment_number",
+        "adjustment_type",
+        "status",
+        "reason_code",
+        "location_name",
+        "business_date",
+        "total_quantity",
+        "total_value",
+    ]
+    rows: list[dict[str, object]] = []
+    page = 1
+    while True:
+        chunk, _total = await stock_adjustment_service.list_adjustments(
+            session,
+            location_id=location_id,
+            adjustment_type=adjustment_type,
+            status=document_status,
+            page=page,
+            page_size=500,
+        )
+        rows.extend(chunk)
+        if len(chunk) < 500:
+            break
+        page += 1
+
+    return csv_response(
+        f"stock-adjustments-{date.today().isoformat()}.csv", columns, rows
+    )
+
+
+@router.get(
     "/stock-adjustments/{adjustment_id}",
     response_model=DataResponse[StockAdjustmentDetail],
     dependencies=[Depends(_view_stock)],
@@ -281,6 +332,54 @@ async def create_stock_transfer(
 
     body = await stock_transfer_service.transfer_detail(session, transfer)
     return DataResponse(data=StockTransferDetail(**body))
+
+
+@router.get(
+    "/stock-transfers/export",
+    dependencies=[Depends(_view_stock)],
+    summary="The stock transfers as CSV",
+)
+async def export_stock_transfers(
+    session: SessionDep,
+    user: CurrentUser,
+    from_location_id: Annotated[uuid.UUID | None, Query()] = None,
+    to_location_id: Annotated[uuid.UUID | None, Query()] = None,
+    document_status: Annotated[str | None, Query(alias="status", max_length=30)] = None,
+) -> Response:
+    """The transfers as CSV, with the same filters as the list.
+
+    The export is the **list on screen** — the same filters, the same
+    rows — read in full, page by page, so a ledger that grew past one
+    page is exported whole rather than silently truncated.
+    """
+    columns = [
+        "transfer_number",
+        "status",
+        "from_location_name",
+        "to_location_name",
+        "transfer_date",
+        "total_quantity",
+        "total_value",
+    ]
+    rows: list[dict[str, object]] = []
+    page = 1
+    while True:
+        chunk, _total = await stock_transfer_service.list_transfers(
+            session,
+            from_location_id=from_location_id,
+            to_location_id=to_location_id,
+            status=document_status,
+            page=page,
+            page_size=500,
+        )
+        rows.extend(chunk)
+        if len(chunk) < 500:
+            break
+        page += 1
+
+    return csv_response(
+        f"stock-transfers-{date.today().isoformat()}.csv", columns, rows
+    )
 
 
 @router.get(

@@ -23,6 +23,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.core.csv_download import csv_response
 from app.core.errors import ApiError
 from app.database.session import SessionDep
 from app.dependencies.auth import CurrentUser, RequirePermission, require_csrf
@@ -755,6 +756,91 @@ async def list_medicines(
     return [MedicineSummary(**row) for row in rows]
 
 
+@router.get(
+    "/medicines/export",
+    dependencies=[Depends(_view_medicines)],
+    summary="The medicine list as CSV",
+)
+async def export_medicines(
+    session: SessionDep,
+    user: CurrentUser,
+    search: Annotated[str | None, Query(max_length=120)] = None,
+    category_id: Annotated[uuid.UUID | None, Query()] = None,
+    brand_id: Annotated[uuid.UUID | None, Query()] = None,
+    manufacturer_id: Annotated[uuid.UUID | None, Query()] = None,
+    form_id: Annotated[uuid.UUID | None, Query()] = None,
+    is_active: Annotated[bool | None, Query()] = True,
+    requires_prescription: Annotated[bool | None, Query()] = None,
+    stock_status: Annotated[StockStatus | None, Query()] = None,
+) -> Response:
+    """The medicine list as CSV, with the same filters as `GET /medicines`.
+
+    The list is read **page by page** until it runs out, so an export
+    never silently stops at one screen's worth of rows — the download is
+    the list the user is looking at, in full. The nested reference
+    objects the JSON answers with are flattened, because a spreadsheet
+    reads columns, not structures.
+    """
+    rows: list[dict[str, object]] = []
+    page = 1
+    while True:
+        chunk, _total = await catalogue_service.list_medicines(
+            session,
+            search=search,
+            category_id=category_id,
+            brand_id=brand_id,
+            manufacturer_id=manufacturer_id,
+            form_id=form_id,
+            is_active=is_active,
+            requires_prescription=requires_prescription,
+            stock_status=stock_status,
+            page=page,
+            page_size=500,
+        )
+        for row in chunk:
+            rows.append(
+                {
+                    **row,
+                    "form_name": row["form"]["name"] if row["form"] else "",
+                    "brand_name": row["brand"]["name"] if row["brand"] else "",
+                    "category_name": (
+                        row["category"]["name"] if row["category"] else ""
+                    ),
+                    "base_unit_code": (
+                        row["base_unit"]["code"] if row["base_unit"] else ""
+                    ),
+                    "sale_unit_name": (
+                        row["sale_unit"]["name"] if row["sale_unit"] else ""
+                    ),
+                }
+            )
+        if len(chunk) < 500:
+            break
+        page += 1
+
+    columns = [
+        "medicine_code",
+        "name",
+        "generic_name",
+        "strength",
+        "form_name",
+        "brand_name",
+        "category_name",
+        "pack_size",
+        "base_unit_code",
+        "sale_unit_name",
+        "total_available",
+        "default_selling_price",
+        "default_mrp",
+        "reorder_level",
+        "requires_prescription",
+        "is_controlled",
+        "is_narcotic",
+        "is_active",
+    ]
+    return csv_response("medicines.csv", columns, rows)
+
+
 @router.post(
     "/medicines",
     response_model=MedicineDetail,
@@ -961,6 +1047,44 @@ async def list_medicine_batches(
     return [BatchSummary(**batch) for batch in batches]
 
 
+@router.get(
+    "/medicines/{medicine_id}/batches/export",
+    dependencies=[Depends(_manage_batches)],
+    summary="The batches of a medicine as CSV",
+)
+async def export_medicine_batches(
+    medicine_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    include_inactive: Annotated[bool, Query()] = False,
+) -> Response:
+    """The batches of one medicine as CSV, **expiry ascending**.
+
+    The same read the batches screen makes — the service returns every
+    batch of the medicine with no pagination, so the export is the whole
+    shelf rather than one screen's worth of it. An unknown medicine
+    answers with an empty file, exactly as the list answers with an
+    empty array.
+    """
+    batches = await catalogue_service.list_medicine_batches(
+        session, medicine_id, include_inactive=include_inactive
+    )
+
+    columns = [
+        "batch_number",
+        "manufacture_date",
+        "expiry_date",
+        "status",
+        "is_expired",
+        "is_sellable",
+        "quantity_available",
+        "unit_cost",
+        "selling_price",
+        "mrp",
+    ]
+    return csv_response("medicine-batches.csv", columns, batches)
+
+
 # --- barcodes -----------------------------------------------------------------
 
 
@@ -981,6 +1105,38 @@ async def list_barcodes(
         session, medicine_id=medicine_id, barcode=barcode
     )
     return [BarcodeSummary(**row) for row in rows]
+
+
+@router.get(
+    "/barcodes/export",
+    dependencies=[Depends(_manage_barcodes)],
+    summary="The barcode list as CSV",
+)
+async def export_barcodes(
+    session: SessionDep,
+    user: CurrentUser,
+    medicine_id: Annotated[uuid.UUID | None, Query()] = None,
+    barcode: Annotated[str | None, Query(max_length=100)] = None,
+) -> Response:
+    """The barcode register as CSV, with the same filters as `GET /barcodes`.
+
+    The barcode read has no pagination — the service returns every row
+    the filters match — so the export is the whole register, not one
+    screen's worth of it.
+    """
+    rows = await catalogue_service.list_barcodes(
+        session, medicine_id=medicine_id, barcode=barcode
+    )
+
+    columns = [
+        "medicine_code",
+        "medicine_name",
+        "barcode",
+        "barcode_type",
+        "is_primary",
+        "is_active",
+    ]
+    return csv_response("barcodes.csv", columns, rows)
 
 
 @router.get(

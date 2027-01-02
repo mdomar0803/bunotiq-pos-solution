@@ -19,9 +19,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Check, Copy, Download, Plus, Printer } from "lucide-react";
+import { Check, Copy, Plus, Printer } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField } from "@/components/inventory/toolbar";
 import { Barcode } from "@/components/inventory/barcode";
 import { RowMenu } from "@/components/inventory/row-menu";
@@ -30,7 +34,13 @@ import { ResourceState } from "@/components/ui/resource-state";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { deleteBarcode, listBarcodes, type Barcode as BarcodeRow } from "@/lib/api/catalogue";
+import { useCsvExport } from "@/hooks/use-csv-export";
+import {
+  deleteBarcode,
+  exportBarcodesCsv,
+  listBarcodes,
+  type Barcode as BarcodeRow,
+} from "@/lib/api/catalogue";
 
 export default function BarcodeManagementPage() {
   const { t } = useMessages();
@@ -41,6 +51,14 @@ export default function BarcodeManagementPage() {
   const [pendingDelete, setPendingDelete] = useState<BarcodeRow | null>(null);
 
   const barcodes = useResource<BarcodeRow[]>(() => listBarcodes(), []);
+
+  // The export reads the **same register** the screen shows — the
+  // barcode list has no server filters, so the download carries all of
+  // it and the search stays a client-side view.
+  const csv = useCsvExport(
+    () => exportBarcodesCsv(),
+    t("exports.csv.filename", { what: t("inventory.barcodes.title") }),
+  );
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -79,10 +97,10 @@ export default function BarcodeManagementPage() {
         description={t("inventory.barcodes.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("inventory.barcodes.exportAll")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             <ActionButton
               variant="outline"
               onClick={() => window.print()}
@@ -97,6 +115,8 @@ export default function BarcodeManagementPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <Toolbar>
         <SearchField

@@ -21,9 +21,13 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, Eye, Lock, Plus, Truck } from "lucide-react";
+import { Eye, Lock, Plus, Truck } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
+import {
+  CsvExportBanner,
+  CsvExportButton,
+} from "@/components/ui/export-button";
 import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import {
   DataTable,
@@ -36,8 +40,10 @@ import { LoadingState, ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useSession } from "@/components/auth/session-provider";
 import { useAction, useResource } from "@/hooks/use-resource";
+import { useCsvExport } from "@/hooks/use-csv-export";
 import {
   dispatchStockTransfer,
+  exportStockTransfersCsv,
   listStockTransfers,
   receiveStockTransfer,
   type StockTransferSummary,
@@ -74,6 +80,16 @@ export default function StockTransfersPage() {
           })
         : Promise.resolve([]),
     [canView, status],
+  );
+
+  // The export reads the **same filters** as the list on screen, so the
+  // download is the list the user is looking at.
+  const csv = useCsvExport(
+    () =>
+      exportStockTransfersCsv({
+        status: status === "all" ? undefined : status,
+      }),
+    t("exports.csv.filename", { what: t("inventory.transfers.title") }),
   );
 
   const filtered = useMemo(() => {
@@ -241,10 +257,10 @@ export default function StockTransfersPage() {
         description={t("inventory.transfers.subtitle")}
         actions={
           <>
-            <ActionButton variant="outline">
-              <Download className="size-4" strokeWidth={1.9} />
-              {t("inventory.transfers.export")}
-            </ActionButton>
+            <CsvExportButton
+              busy={csv.exporting}
+              onClick={() => void csv.exportCsv()}
+            />
             {canTransfer ? (
               <ActionButton
                 variant="primary"
@@ -257,6 +273,8 @@ export default function StockTransfersPage() {
           </>
         }
       />
+
+      {csv.error ? <CsvExportBanner message={csv.error} /> : null}
 
       <Toolbar className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchField
