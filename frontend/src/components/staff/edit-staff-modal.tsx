@@ -159,7 +159,7 @@ const StaffEditForm = forwardRef<
         />
         <TextField
           label={t("common.phone")}
-          placeholder="+880"
+          placeholder={t("staff.edit.phonePlaceholder")}
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
           maxLength={30}

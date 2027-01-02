@@ -1835,5 +1835,10 @@
   "settings.system.health.status.unavailable": "অনুপলব্ধ",
   "settings.system.health.status.mismatch": "অমিল",
   "settings.system.health.status.notReported": "রিপোর্ট করা হয়নি",
-  "settings.system.health.status.error": "পরীক্ষা ব্যর্থ"
+  "settings.system.health.status.error": "পরীক্ষা ব্যর্থ",
+  "prescriptions.editModal.dosagePlaceholder": "যেমন 1 ট্যাবলেট",
+  "prescriptions.editModal.frequencyPlaceholder": "যেমন দিনে দুইবার",
+  "prescriptions.editModal.durationPlaceholder": "যেমন 7 দিন",
+  "purchases.modal.batchPlaceholder": "যেমন BATCH-001",
+  "staff.edit.phonePlaceholder": "যেমন +8801XXXXXXXXX"
 }

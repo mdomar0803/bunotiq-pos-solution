@@ -1835,5 +1835,10 @@
   "settings.system.health.status.unavailable": "Unavailable",
   "settings.system.health.status.mismatch": "Mismatch",
   "settings.system.health.status.notReported": "Not reported",
-  "settings.system.health.status.error": "Check failed"
+  "settings.system.health.status.error": "Check failed",
+  "prescriptions.editModal.dosagePlaceholder": "e.g. 1 tablet",
+  "prescriptions.editModal.frequencyPlaceholder": "e.g. Twice daily",
+  "prescriptions.editModal.durationPlaceholder": "e.g. 7 days",
+  "purchases.modal.batchPlaceholder": "e.g. BATCH-001",
+  "staff.edit.phonePlaceholder": "e.g. +8801XXXXXXXXX"
 }

@@ -600,7 +600,7 @@ const PurchaseEditForm = forwardRef<
               <div className="sm:col-span-4">
                 <TextField
                   label={t("goodsReceipts.batchNumber")}
-                  placeholder="BATCH-001"
+                  placeholder={t("purchases.modal.batchPlaceholder")}
                   value={line.batch_number}
                   onChange={(event) =>
                     updateLine(index, { batch_number: event.target.value })

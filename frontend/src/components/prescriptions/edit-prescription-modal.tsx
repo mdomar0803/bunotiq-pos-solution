@@ -521,7 +521,7 @@ const EditPrescriptionForm = forwardRef<
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <TextField
                 label={t("prescriptions.dosage")}
-                placeholder="1 tablet"
+                placeholder={t("prescriptions.editModal.dosagePlaceholder")}
                 value={line.dosage}
                 onChange={(event) =>
                   updateLine(index, { dosage: event.target.value })
@@ -529,7 +529,7 @@ const EditPrescriptionForm = forwardRef<
               />
               <TextField
                 label={t("prescriptions.frequency")}
-                placeholder="Twice daily"
+                placeholder={t("prescriptions.editModal.frequencyPlaceholder")}
                 value={line.frequency}
                 onChange={(event) =>
                   updateLine(index, { frequency: event.target.value })
@@ -537,7 +537,7 @@ const EditPrescriptionForm = forwardRef<
               />
               <TextField
                 label={t("prescriptions.duration")}
-                placeholder="7 days"
+                placeholder={t("prescriptions.editModal.durationPlaceholder")}
                 value={line.duration}
                 onChange={(event) =>
                   updateLine(index, { duration: event.target.value })

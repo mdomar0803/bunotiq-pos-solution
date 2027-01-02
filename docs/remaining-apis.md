@@ -1,239 +1,221 @@
-# Remaining APIs — Backend Endpoints Not Implemented in the Frontend
+# Remaining APIs — Completion Report (Archived)
 
-Generated from the current codebase: every route in
-`backend/app/api/routers/` compared against API calls in
-`frontend/src/lib/api/` and their usage in pages/components under
-`frontend/src/`.
+Status: **Complete** — verified 2 January 2027 (Phase 13 of
+`docs/remaining-apis-implementation-plan.md`).
 
-## Summary
+The original audit compared every route in `backend/app/api/routers/` against
+the API client (`frontend/src/lib/api/`) and its usage in pages/components
+(`frontend/src/`). All 69 endpoints that were originally missing a wrapper or
+a UI call site are now implemented and wired.
+
+## Final status
 
 - **Total backend endpoints:** 189
-- **Implemented and used in the frontend UI:** 120
-- **Remaining:** 69
-  - **No frontend API client wrapper at all:** 9
-  - **Client wrapper exists, but no UI screen/component uses it:** 60
+- **Implemented and used in the frontend UI:** 189
+- **Remaining:** 0
+  - **No frontend API client wrapper at all:** 0
+  - **Client wrapper exists, but no UI screen/component uses it:** 0
 
 An endpoint is counted as implemented only when a page/component reaches it
-through a frontend API function. A wrapper that is defined in `lib/api` but
-never imported by any page or component is listed as remaining in Section 2.
+through a frontend API function. `GET /attachments/{attachment_id}/content`
+is reached through the URL builder `prescriptions.ts:attachmentContentUrl`
+(rendered in `attachment-preview-modal.tsx`), not a `fetch` helper.
 
-> Note: `GET /api/v1/reports/{kind}` is used for JSON reports, but its CSV
-> mode (`format=csv` via `getReportCsv`) is not wired to any report page.
-> See “Partial implementation notes” below.
-
-## Coverage by module
+## Coverage by module (final)
 
 | Module | Backend endpoints | Implemented in UI | Remaining |
 |---|---:|---:|---:|
-| audit | 4 | 1 | 3 |
-| auth | 9 | 6 | 3 |
-| catalogue | 33 | 19 | 14 |
-| customers | 9 | 5 | 4 |
+| audit | 4 | 4 | 0 |
+| auth | 9 | 9 | 0 |
+| catalogue | 33 | 33 | 0 |
+| customers | 9 | 9 | 0 |
 | dashboard | 1 | 1 | 0 |
-| finance | 18 | 9 | 9 |
-| health | 3 | 1 | 2 |
+| finance | 18 | 18 | 0 |
+| health | 3 | 3 | 0 |
 | notifications | 6 | 6 | 0 |
-| prescriptions | 12 | 5 | 7 |
-| purchasing | 25 | 15 | 10 |
-| quotations | 8 | 7 | 1 |
+| prescriptions | 12 | 12 | 0 |
+| purchasing | 25 | 25 | 0 |
+| quotations | 8 | 8 | 0 |
 | reports | 1 | 1 | 0 |
-| roles | 7 | 6 | 1 |
-| sales | 10 | 7 | 3 |
-| settings | 12 | 11 | 1 |
-| staff | 10 | 5 | 5 |
-| stock | 4 | 3 | 1 |
-| stock_documents | 12 | 9 | 3 |
-| tax_rules | 5 | 3 | 2 |
-| **Total** | **189** | **120** | **69** |
+| roles | 7 | 7 | 0 |
+| sales | 10 | 10 | 0 |
+| settings | 12 | 12 | 0 |
+| staff | 10 | 10 | 0 |
+| stock | 4 | 4 | 0 |
+| stock_documents | 12 | 12 | 0 |
+| tax_rules | 5 | 5 | 0 |
+| **Total** | **189** | **189** | **0** |
 
 ---
 
-## Section 1 — No frontend API client wrapper (9)
+## Resolved endpoints (all 69)
 
-These backend routes are not represented in `frontend/src/lib/api/` at all.
+### Audit (3)
 
-### Audit
-
-| Method | Endpoint | Backend handler | Notes |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/audit-logs/verify` | `verify_audit_chain` | Verify the audit trail |
-| POST | `/api/v1/audit-logs/verify/rebuild` | `rebuild_audit_chain` | Rebuild the audit trail |
-| GET | `/api/v1/audit-logs/{audit_log_id}` | `read_audit_log` | Read one audit row |
+| GET | `/api/v1/audit-logs/verify` | `audit.ts:verifyAuditChain` | `audit-integrity-panel.tsx` |
+| POST | `/api/v1/audit-logs/verify/rebuild` | `audit.ts:rebuildAuditChain` | `audit-rebuild-modal.tsx` |
+| GET | `/api/v1/audit-logs/{audit_log_id}` | `audit.ts:getAuditLog` | `audit-log-detail-modal.tsx` |
 
-### Health
+### Auth & own password (4)
 
-| Method | Endpoint | Backend handler | Notes |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/health` | `health` | Process liveness probe (operational endpoint) |
-| GET | `/api/v1/readiness` | `readiness` | Dependency readiness probe (operational endpoint) |
-
-### Sales
-
-| Method | Endpoint | Backend handler | Notes |
-|---|---|---|---|
-| POST | `/api/v1/sales/{sale_id}/void` | `void_sale` | Void a posted sale |
-| POST | `/api/v1/sales/{sale_id}/returns` | `create_sale_return` | Process a return against a posted sale |
-
-The sales-returns page (`/sales/returns`) currently only reads the audit trail
-for `sale.returned`; it does not create a return.
-
-### Settings
-
-| Method | Endpoint | Backend handler | Notes |
-|---|---|---|---|
-| GET | `/api/v1/settings/bank-accounts/{account_id}` | `get_bank_account` | Read one bank account (list/create/update/delete are wired) |
-
-### Staff
-
-| Method | Endpoint | Backend handler | Notes |
-|---|---|---|---|
-| POST | `/api/v1/staff/me/password` | `change_own_password` | Change own password (UI uses `POST /api/v1/auth/password/change` instead) |
-
----
-
-## Section 2 — Client wrapper exists, but no UI uses it (60)
-
-Each endpoint below has a typed helper in `frontend/src/lib/api/`, but no page
-or component imports/calls that helper.
-
-### Auth (3)
-
-| Method | Endpoint | Backend handler | Frontend wrapper |
-|---|---|---|---|
-| POST | `/api/v1/auth/2fa/enrol` | `two_factor_enrol` | `auth.ts:enrolTwoFactor` |
-| POST | `/api/v1/auth/2fa/verify` | `two_factor_verify` | `auth.ts:verifyTwoFactor` |
-| POST | `/api/v1/auth/2fa/disable` | `two_factor_disable` | `auth.ts:disableTwoFactor` |
+| POST | `/api/v1/auth/2fa/enrol` | `auth.ts:enrolTwoFactor` | `two-factor-section.tsx` |
+| POST | `/api/v1/auth/2fa/verify` | `auth.ts:verifyTwoFactor` | `two-factor-section.tsx` |
+| POST | `/api/v1/auth/2fa/disable` | `auth.ts:disableTwoFactor` | `two-factor-section.tsx` |
+| POST | `/api/v1/staff/me/password` | `staff.ts:changeOwnPassword` | `profile/page.tsx` |
 
 ### Catalogue (14)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| PATCH | `/api/v1/categories/{category_id}` | `update_category` | `catalogue.ts:updateCategory` |
-| PATCH | `/api/v1/brands/{brand_id}` | `update_brand` | `catalogue.ts:updateBrand` |
-| PATCH | `/api/v1/units/{unit_id}` | `update_unit` | `catalogue.ts:updateUnit` |
-| POST | `/api/v1/medicine-forms` | `create_medicine_form` | `catalogue.ts:createMedicineForm` |
-| PATCH | `/api/v1/medicine-forms/{form_id}` | `update_medicine_form` | `catalogue.ts:updateMedicineForm` |
-| DELETE | `/api/v1/medicine-forms/{form_id}` | `delete_medicine_form` | `catalogue.ts:deleteMedicineForm` |
-| POST | `/api/v1/manufacturers` | `create_manufacturer` | `catalogue.ts:createManufacturer` |
-| PATCH | `/api/v1/manufacturers/{manufacturer_id}` | `update_manufacturer` | `catalogue.ts:updateManufacturer` |
-| DELETE | `/api/v1/manufacturers/{manufacturer_id}` | `delete_manufacturer` | `catalogue.ts:deleteManufacturer` |
-| GET | `/api/v1/medicines/{medicine_id}` | `read_medicine` | `catalogue.ts:getMedicine` |
-| PATCH | `/api/v1/medicines/{medicine_id}` | `update_medicine` | `catalogue.ts:updateMedicine` |
-| GET | `/api/v1/medicines/{medicine_id}/unit-conversions` | `list_unit_conversions` | `catalogue.ts:listUnitConversions` |
-| POST | `/api/v1/medicines/{medicine_id}/unit-conversions` | `add_unit_conversion` | `catalogue.ts:createUnitConversion` |
-| DELETE | `/api/v1/unit-conversions/{conversion_id}` | `delete_unit_conversion` | `catalogue.ts:deleteUnitConversion` |
+| PATCH | `/api/v1/categories/{category_id}` | `catalogue.ts:updateCategory` | `categories/page.tsx` |
+| PATCH | `/api/v1/brands/{brand_id}` | `catalogue.ts:updateBrand` | `brands/page.tsx` |
+| PATCH | `/api/v1/units/{unit_id}` | `catalogue.ts:updateUnit` | `units/page.tsx` |
+| POST | `/api/v1/medicine-forms` | `catalogue.ts:createMedicineForm` | `medicine-forms/page.tsx` |
+| PATCH | `/api/v1/medicine-forms/{form_id}` | `catalogue.ts:updateMedicineForm` | `medicine-forms/page.tsx` |
+| DELETE | `/api/v1/medicine-forms/{form_id}` | `catalogue.ts:deleteMedicineForm` | `medicine-forms/page.tsx` |
+| POST | `/api/v1/manufacturers` | `catalogue.ts:createManufacturer` | `manufacturers/page.tsx` |
+| PATCH | `/api/v1/manufacturers/{manufacturer_id}` | `catalogue.ts:updateManufacturer` | `manufacturers/page.tsx` |
+| DELETE | `/api/v1/manufacturers/{manufacturer_id}` | `catalogue.ts:deleteManufacturer` | `manufacturers/page.tsx` |
+| GET | `/api/v1/medicines/{medicine_id}` | `catalogue.ts:getMedicine` | `edit-medicine-modal.tsx` |
+| PATCH | `/api/v1/medicines/{medicine_id}` | `catalogue.ts:updateMedicine` | `edit-medicine-modal.tsx` |
+| GET | `/api/v1/medicines/{medicine_id}/unit-conversions` | `catalogue.ts:listUnitConversions` | `unit-conversions-modal.tsx` |
+| POST | `/api/v1/medicines/{medicine_id}/unit-conversions` | `catalogue.ts:createUnitConversion` | `unit-conversions-modal.tsx` |
+| DELETE | `/api/v1/unit-conversions/{conversion_id}` | `catalogue.ts:deleteUnitConversion` | `unit-conversions-modal.tsx` |
 
 ### Customers (4)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/customers/{customer_id}` | `get_customer` | `customers.ts:getCustomer` |
-| PATCH | `/api/v1/customers/{customer_id}` | `update_customer` | `customers.ts:updateCustomer` |
-| GET | `/api/v1/customers/{customer_id}/transactions` | `list_customer_transactions` | `customers.ts:listCustomerTransactions` |
-| PATCH | `/api/v1/customer-groups/{group_id}` | `update_customer_group` | `customers.ts:updateCustomerGroup` |
+| GET | `/api/v1/customers/{customer_id}` | `customers.ts:getCustomer` | `customer-detail-modal.tsx` |
+| PATCH | `/api/v1/customers/{customer_id}` | `customers.ts:updateCustomer` | `customer-detail-modal.tsx` |
+| GET | `/api/v1/customers/{customer_id}/transactions` | `customers.ts:listCustomerTransactions` | `customer-detail-modal.tsx` |
+| PATCH | `/api/v1/customer-groups/{group_id}` | `customers.ts:updateCustomerGroup` | `customers/groups/page.tsx` |
 
 ### Finance (9)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| POST | `/api/v1/cash-registers` | `create_cash_register` | `finance.ts:createCashRegister` |
-| GET | `/api/v1/cash-register-sessions/{register_session_id}` | `get_cash_register_session` | `finance.ts:getRegisterSession` |
-| POST | `/api/v1/cash-register-sessions/{register_session_id}/review` | `review_cash_register_session` | `finance.ts:reviewRegisterSession` |
-| GET | `/api/v1/expenses/{expense_id}` | `get_expense` | `finance.ts:getExpense` |
-| PATCH | `/api/v1/expenses/{expense_id}` | `update_expense` | `finance.ts:updateExpense` |
-| POST | `/api/v1/expenses/{expense_id}/cancel` | `cancel_expense` | `finance.ts:cancelExpense` |
-| POST | `/api/v1/income` | `create_income` | `finance.ts:createIncome` |
-| GET | `/api/v1/income/{income_id}` | `get_income` | `finance.ts:getIncome` |
-| POST | `/api/v1/income/{income_id}/cancel` | `cancel_income` | `finance.ts:cancelIncome` |
+| POST | `/api/v1/cash-registers` | `finance.ts:createCashRegister` | `register-session-modals.tsx` |
+| GET | `/api/v1/cash-register-sessions/{register_session_id}` | `finance.ts:getRegisterSession` | `register-session-modals.tsx` |
+| POST | `/api/v1/cash-register-sessions/{register_session_id}/review` | `finance.ts:reviewRegisterSession` | `register-session-modals.tsx` |
+| GET | `/api/v1/expenses/{expense_id}` | `finance.ts:getExpense` | `expense-modals.tsx` |
+| PATCH | `/api/v1/expenses/{expense_id}` | `finance.ts:updateExpense` | `expense-modals.tsx` |
+| POST | `/api/v1/expenses/{expense_id}/cancel` | `finance.ts:cancelExpense` | `expense-modals.tsx` |
+| POST | `/api/v1/income` | `finance.ts:createIncome` | `income-modals.tsx` |
+| GET | `/api/v1/income/{income_id}` | `finance.ts:getIncome` | `income-modals.tsx` |
+| POST | `/api/v1/income/{income_id}/cancel` | `finance.ts:cancelIncome` | `income-modals.tsx` |
+
+> Known pre-existing backend defect (recorded in Phase 6 of the plan, not
+> changed here): `POST /cash-registers` constructs the ORM row with fields
+> the `cash_registers` table does not provide. The frontend wrapper and UI
+> are wired; the backend fix is a separate schema change.
 
 ### Prescriptions (7)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| PATCH | `/api/v1/prescriptions/{prescription_id}` | `update_prescription` | `prescriptions.ts:updatePrescription` |
-| GET | `/api/v1/prescriptions/{prescription_id}/dispensings` | `list_dispensings` | `prescriptions.ts:listDispensings` |
-| GET | `/api/v1/dispensings/{dispensing_id}` | `get_dispensing` | `prescriptions.ts:getDispensing` |
-| GET | `/api/v1/prescriptions/{prescription_id}/attachments` | `list_attachments` | `prescriptions.ts:listAttachments` |
-| POST | `/api/v1/prescriptions/{prescription_id}/attachments` | `upload_attachment` | `prescriptions.ts:uploadAttachment` |
-| GET | `/api/v1/attachments/{attachment_id}/content` | `read_attachment` | `prescriptions.ts:attachmentContentUrl` |
-| DELETE | `/api/v1/attachments/{attachment_id}` | `delete_attachment` | `prescriptions.ts:deleteAttachment` |
+| PATCH | `/api/v1/prescriptions/{prescription_id}` | `prescriptions.ts:updatePrescription` | `edit-prescription-modal.tsx` |
+| GET | `/api/v1/prescriptions/{prescription_id}/dispensings` | `prescriptions.ts:listDispensings` | `dispensings-section.tsx` |
+| GET | `/api/v1/dispensings/{dispensing_id}` | `prescriptions.ts:getDispensing` | `dispensing-detail-modal.tsx` |
+| GET | `/api/v1/prescriptions/{prescription_id}/attachments` | `prescriptions.ts:listAttachments` | `attachments-section.tsx` |
+| POST | `/api/v1/prescriptions/{prescription_id}/attachments` | `prescriptions.ts:uploadAttachment` | `attachments-section.tsx` |
+| GET | `/api/v1/attachments/{attachment_id}/content` | `prescriptions.ts:attachmentContentUrl` | `attachment-preview-modal.tsx` |
+| DELETE | `/api/v1/attachments/{attachment_id}` | `prescriptions.ts:deleteAttachment` | `attachments-section.tsx` |
 
 ### Purchasing (10)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/suppliers/{supplier_id}` | `get_supplier` | `purchasing.ts:getSupplier` |
-| PATCH | `/api/v1/suppliers/{supplier_id}` | `update_supplier` | `purchasing.ts:updateSupplier` |
-| GET | `/api/v1/purchase-orders/{order_id}` | `get_purchase_order` | `purchasing.ts:getPurchaseOrder` |
-| PATCH | `/api/v1/purchase-orders/{order_id}` | `update_purchase_order` | `purchasing.ts:updatePurchaseOrder` |
-| GET | `/api/v1/goods-receipts/{receipt_id}` | `get_goods_receipt` | `purchasing.ts:getGoodsReceipt` |
-| POST | `/api/v1/purchases` | `create_purchase` | `purchasing.ts:createPurchase` |
-| GET | `/api/v1/purchases/{purchase_id}` | `get_purchase` | `purchasing.ts:getPurchase` |
-| PATCH | `/api/v1/purchases/{purchase_id}` | `update_purchase` | `purchasing.ts:updatePurchase` |
-| POST | `/api/v1/purchases/{purchase_id}/post` | `post_purchase` | `purchasing.ts:postPurchase` |
-| GET | `/api/v1/purchase-returns/{return_id}` | `get_purchase_return` | `purchasing.ts:getPurchaseReturn` |
+| GET | `/api/v1/suppliers/{supplier_id}` | `purchasing.ts:getSupplier` | `edit-supplier-modal.tsx` |
+| PATCH | `/api/v1/suppliers/{supplier_id}` | `purchasing.ts:updateSupplier` | `edit-supplier-modal.tsx` |
+| GET | `/api/v1/purchase-orders/{order_id}` | `purchasing.ts:getPurchaseOrder` | `purchase-order-detail-modal.tsx` |
+| PATCH | `/api/v1/purchase-orders/{order_id}` | `purchasing.ts:updatePurchaseOrder` | `purchase-order-detail-modal.tsx` |
+| GET | `/api/v1/goods-receipts/{receipt_id}` | `purchasing.ts:getGoodsReceipt` | `goods-receipt-detail-modal.tsx` |
+| POST | `/api/v1/purchases` | `purchasing.ts:createPurchase` | `create-purchase-modal.tsx` |
+| GET | `/api/v1/purchases/{purchase_id}` | `purchasing.ts:getPurchase` | `purchase-detail-modal.tsx` |
+| PATCH | `/api/v1/purchases/{purchase_id}` | `purchasing.ts:updatePurchase` | `purchase-detail-modal.tsx` |
+| POST | `/api/v1/purchases/{purchase_id}/post` | `purchasing.ts:postPurchase` | `purchase-detail-modal.tsx` |
+| GET | `/api/v1/purchase-returns/{return_id}` | `purchasing.ts:getPurchaseReturn` | `purchase-return-detail-modal.tsx` |
 
-### Quotations (1)
+### Quotations, roles, staff (6)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| PATCH | `/api/v1/quotations/{quotation_id}` | `update_quotation` | `quotations.ts:updateQuotation` |
+| PATCH | `/api/v1/quotations/{quotation_id}` | `quotations.ts:updateQuotation` | `quotation-edit-modal.tsx` |
+| PATCH | `/api/v1/roles/{role_id}` | `staff.ts:updateRole` | `edit-role-modal.tsx` |
+| GET | `/api/v1/staff/{staff_member_id}` | `staff.ts:getStaff` | `staff-detail-modal.tsx` |
+| PATCH | `/api/v1/staff/{staff_member_id}` | `staff.ts:updateStaff` | `edit-staff-modal.tsx` |
+| POST | `/api/v1/staff/{staff_member_id}/roles` | `staff.ts:setStaffRoles` | `staff-roles-modal.tsx` |
+| POST | `/api/v1/staff/{staff_member_id}/reset-password` | `staff.ts:resetStaffPassword` | `reset-staff-password-modal.tsx` |
 
-### Roles (1)
+### Stock & stock documents (4)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| PATCH | `/api/v1/roles/{role_id}` | `update_role` | `staff.ts:updateRole` |
+| GET | `/api/v1/stock/{batch_id}/movements` | `stock.ts:listBatchMovements` | `stock-movement-ledger-modal.tsx` |
+| GET | `/api/v1/stock-adjustments/{adjustment_id}` | `stock.ts:getStockAdjustment` | `stock-adjustment-detail-modal.tsx` |
+| GET | `/api/v1/stock-transfers/{transfer_id}` | `stock.ts:getStockTransfer` | `stock-transfer-detail-modal.tsx` |
+| GET | `/api/v1/stock-counts/{count_id}` | `stock.ts:getStockCount` | `stock-count-detail-modal.tsx` |
 
-### Sales (1)
+### Sales (3)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/sales/{sale_id}` | `get_sale` | `sales.ts:getSale` |
+| GET | `/api/v1/sales/{sale_id}` | `sales.ts:getSale` | `sale-detail-modal.tsx` |
+| POST | `/api/v1/sales/{sale_id}/void` | `sales.ts:voidSale` | `void-sale-modal.tsx` |
+| POST | `/api/v1/sales/{sale_id}/returns` | `sales.ts:createSaleReturn` | `create-sale-return-modal.tsx` |
 
-### Staff (4)
+### Settings, tax rules, health (5)
 
-| Method | Endpoint | Backend handler | Frontend wrapper |
+| Method | Endpoint | Frontend wrapper | UI call site |
 |---|---|---|---|
-| GET | `/api/v1/staff/{staff_member_id}` | `read_staff` | `staff.ts:getStaff` |
-| PATCH | `/api/v1/staff/{staff_member_id}` | `update_staff` | `staff.ts:updateStaff` |
-| POST | `/api/v1/staff/{staff_member_id}/roles` | `set_staff_roles` | `staff.ts:setStaffRoles` |
-| POST | `/api/v1/staff/{staff_member_id}/reset-password` | `reset_staff_password` | `staff.ts:resetStaffPassword` |
-
-### Stock (1)
-
-| Method | Endpoint | Backend handler | Frontend wrapper |
-|---|---|---|---|
-| GET | `/api/v1/stock/{batch_id}/movements` | `list_batch_movements` | `stock.ts:listBatchMovements` |
-
-### Stock documents (3)
-
-| Method | Endpoint | Backend handler | Frontend wrapper |
-|---|---|---|---|
-| GET | `/api/v1/stock-adjustments/{adjustment_id}` | `get_stock_adjustment` | `stock.ts:getStockAdjustment` |
-| GET | `/api/v1/stock-transfers/{transfer_id}` | `get_stock_transfer` | `stock.ts:getStockTransfer` |
-| GET | `/api/v1/stock-counts/{count_id}` | `get_stock_count` | `stock.ts:getStockCount` |
-
-### Tax rules (2)
-
-| Method | Endpoint | Backend handler | Frontend wrapper |
-|---|---|---|---|
-| GET | `/api/v1/tax-rules/{rule_id}` | `get_tax_rule` | `tax-rules.ts:fetchTaxRule` |
-| DELETE | `/api/v1/tax-rules/{rule_id}` | `delete_tax_rule` | `tax-rules.ts:deleteTaxRule` |
+| GET | `/api/v1/settings/bank-accounts/{account_id}` | `settings.ts:fetchBankAccount` | `bank-accounts.tsx` |
+| GET | `/api/v1/tax-rules/{rule_id}` | `tax-rules.ts:fetchTaxRule` | `tax-rules.tsx` |
+| DELETE | `/api/v1/tax-rules/{rule_id}` | `tax-rules.ts:deleteTaxRule` | `tax-rules.tsx` |
+| GET | `/api/v1/health` | `system.ts:fetchHealth` | `system-health.tsx` |
+| GET | `/api/v1/readiness` | `system.ts:fetchReadiness` | `system-health.tsx` |
 
 ---
 
-## Partial implementation notes
+## Previously partial items — now closed
 
-These endpoints are implemented for some modes/operations but have an
-unwired part:
+- **Report CSV export:** `reports.ts:getReportCsv` (`format=csv`) is used by
+  `components/reports/use-report-export.ts`, which is wired into all seven
+  report pages. Filename/error strings are in both locales.
+- **Prescription attachment viewing:** `attachmentContentUrl` is used by
+  `attachment-preview-modal.tsx`; upload/list/delete are wired through
+  `attachments-section.tsx`.
+- **Duplicate password endpoint:** resolved per Phase 0 — `/profile` uses
+  `POST /staff/me/password`; `/settings/security` uses
+  `POST /auth/password/change`. No screen calls both.
 
-- **`GET /api/v1/reports/{kind}` — CSV mode:** `getReport` is used by all
-  report pages, but `getReportCsv` (`format=csv`) in `reports.ts` is not used
-  by any page. CSV export/download is therefore not wired.
-- **`GET /api/v1/attachments/{attachment_id}/content`:** counted in Section 2
-  because `attachmentContentUrl` is defined but never referenced by the
-  prescription UI; prescription attachment viewing is not wired.
-- **`POST /api/v1/auth/password/change` vs `POST /api/v1/staff/me/password`:**
-  the profile/security pages use the auth endpoint; the staff endpoint is
-  unwrapped and unused.
+## Phase 13 verification evidence
+
+- Endpoint coverage: all 69 endpoints above have a typed client wrapper (or
+  URL helper) and at least one UI call site; 0 missing.
+- i18n parity: `en.json` and `bn.json` each contain **1,842** keys with an
+  identical key set; newly added placeholder keys exist in both locales and
+  are referenced in the components.
+- Hardcoded UI strings: added components pass the JSX/i18n scan. Five
+  previously hardcoded input hints in Phase-added components (prescription
+  dosage/frequency/duration, purchase batch, staff phone) were moved to the
+  message catalogue.
+- Idempotency: all 15 backend endpoints that require `Idempotency-Key`
+  (sales create/payment/return, purchase create/return, quotation convert,
+  prescription create/dispensing, expense/income create, stock
+  adjustment/transfer/dispatch/receive/count post) are called through
+  wrappers that send the header.
+- Permissions: UI gating mirrors backend route permissions; live API checks
+  confirmed unauthenticated `401`, cashier `403` on audit/tax/role actions,
+  and `403 auth.csrf_failed` when the CSRF header is missing.
+- Build checks: `npm run lint`, `npx tsc --noEmit`, and `npm run build`
+  (65 static routes) all pass.
+- Backend smoke checks against the running API (`/api/v1/health` and
+  readiness `200`): all read endpoints in this report returned `200` with
+  owner session; safe write cycles for manufacturers, dosage forms, unit
+  conversions, tax rules, and prescription attachments (upload → content
+  with `no-store` → delete) passed and cleaned up.

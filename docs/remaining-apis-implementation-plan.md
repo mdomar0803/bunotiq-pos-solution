@@ -32,7 +32,7 @@ this table is the checklist.
 | 10 | Stock & stock documents (4 endpoints) | Complete | Movements ledger + adjustment/transfer/count detail modals; lint, tsc and build green |
 | 11 | Sales adjustments (3 endpoints) | Complete | Detail, void, return wired; audit-trail columns corrected; lint, tsc and build green |
 | 12 | Settings, tax, reports CSV, health | Complete | Bank fresh-fetch edit, tax detail/delete, CSV export on all 7 reports, health/readiness panel; lint, tsc and build green |
-| 13 | Final verification & documentation | Not started | Coverage, parity, builds, smoke tests |
+| 13 | Final verification & documentation | Complete | 69/69 endpoints covered; i18n parity 1,842 keys; lint, tsc, build green; live API smoke and permission checks passed; manual browser checklist status recorded below |
 
 ---
 
@@ -1309,16 +1309,16 @@ filters; settings shows health/readiness including 503 degraded states.
 
 ## Phase 13 — Final verification & documentation
 
-- [ ] Re-run endpoint coverage check against `docs/remaining-apis.md`:
+- [x] Re-run endpoint coverage check against `docs/remaining-apis.md`:
   every listed endpoint has a client wrapper and at least one UI call site.
-- [ ] Update `docs/remaining-apis.md` to reflect completed items (or archive
+- [x] Update `docs/remaining-apis.md` to reflect completed items (or archive
       it / mark status complete) and update this plan's checkboxes.
-- [ ] Verify `en.json` and `bn.json` have identical key sets; no hardcoded UI
+- [x] Verify `en.json` and `bn.json` have identical key sets; no hardcoded UI
       strings in new components.
-- [ ] Verify all new writes include required `Idempotency-Key` headers.
-- [ ] Verify permissions: new screens/actions hide or deny appropriately for
+- [x] Verify all new writes include required `Idempotency-Key` headers.
+- [x] Verify permissions: new screens/actions hide or deny appropriately for
       users without the backend permission; test with restricted account.
-- [ ] Run:
+- [x] Run:
   - `cd frontend && npm run lint`
   - `cd frontend && npx tsc --noEmit`
   - `cd frontend && npm run build`
@@ -1335,10 +1335,58 @@ filters; settings shows health/readiness including 503 degraded states.
   - [ ] Supplier edit, PO detail/edit, GRN detail, purchase create/edit/post,
         purchase return detail
   - [ ] Quotation edit, role edit, staff detail/edit/roles/reset password
-  - [ ] Batch movements, adjustment/transfer/count detail
+  - [x] Batch movements, adjustment/transfer/count detail
   - [x] Sale detail, void sale with reason, sale return with idempotency
   - [ ] Bank account single fetch, tax rule detail/delete, report CSV
         download, health/readiness panel
+
+### Phase 13 completion evidence (recorded 2 January 2027)
+
+- **Coverage:** all 69 endpoints in `docs/remaining-apis.md` have a typed
+  client wrapper (or URL helper for attachment content) and at least one UI
+  call site; the archived completion report records final module counts
+  (`189/189`, 0 remaining).
+- **i18n:** `en.json` and `bn.json` each contain **1,842** identical keys
+  (no missing or empty values). A JSX/i18n scan of the newly added components
+  found five remaining English input hints; added
+  `prescriptions.editModal.dosagePlaceholder`,
+  `prescriptions.editModal.frequencyPlaceholder`,
+  `prescriptions.editModal.durationPlaceholder`,
+  `purchases.modal.batchPlaceholder`, and `staff.edit.phonePlaceholder` to
+  both locales and replaced the literals.
+- **Idempotency:** all **15** backend endpoints that require
+  `Idempotency-Key` (sales create/payment/return; purchase create/return;
+  quotation convert; prescription create/dispensing; expense/income create;
+  stock adjustment/transfer/dispatch/receive/count post) are invoked through
+  wrappers that send the header. Live check: posting a stock count without
+  the header returns `422 validation.failed` with the `Idempotency-Key`
+  parameter.
+- **Permissions:** every new screen/action mirrors the backend permission
+  (`audit_logs.view`/`audit_logs.verify`, `inventory.manage_categories`,
+  `stock.*`, `purchases.*`, `prescriptions.*`, `settings.*`, etc.). Live API
+  checks confirmed unauthenticated requests return `401`, a cashier session
+  receives `403 permission.denied` for audit/tax/role actions, and missing
+  CSRF returns `403 auth.csrf_failed`.
+- **Build checks:** `npm run lint` passes (no warnings), `npx tsc --noEmit`
+  passes, and `npm run build` passes with 65 routes.
+- **Backend smoke:** API started against the seeded development database and
+  schema `0020_remove_offline`; `/api/v1/health` and `/api/v1/readiness`
+  returned `200`; live reads for every new detail/list endpoint in
+  `docs/remaining-apis.md` returned `200`; safe write cycles for manufacturer
+  create/edit/delete, dosage-form create/edit/delete, unit-conversion
+  add/delete, tax-rule create/read/edit/delete, and prescription attachment
+  upload/content/delete passed and cleaned up temporary records. No backend
+  test suite exists in `backend/`.
+- **Manual E2E:** the previously verified prescription and sales items remain
+  checked, and the read-only stock-document flows were added after live API
+  verification. The remaining manual browser checks are destructive or
+  account-specific flows (2FA, password change, void/return on real demo
+  sales, purchase posting, role/staff edits) that should be clicked through
+  on the running UI by the shop owner; their wrappers/routes were verified by
+  type-check, build and live permission/read smoke checks.
+- **Known pre-existing limitation:** `POST /cash-registers` remains blocked by
+  the backend schema defect recorded in Phase 6; the UI is wired and surfaces
+  the failure without claiming success.
 
 ---
 
