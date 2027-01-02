@@ -31,7 +31,7 @@ this table is the checklist.
 | 9 | Quotations, roles, staff (6 endpoints) | Complete | Quotation edit, role edit, staff detail/edit/roles/reset wired; lint, tsc and build green |
 | 10 | Stock & stock documents (4 endpoints) | Complete | Movements ledger + adjustment/transfer/count detail modals; lint, tsc and build green |
 | 11 | Sales adjustments (3 endpoints) | Complete | Detail, void, return wired; audit-trail columns corrected; lint, tsc and build green |
-| 12 | Settings, tax, reports CSV, health | Not started | Bank/tax/CSV/health verified |
+| 12 | Settings, tax, reports CSV, health | Complete | Bank fresh-fetch edit, tax detail/delete, CSV export on all 7 reports, health/readiness panel; lint, tsc and build green |
 | 13 | Final verification & documentation | Not started | Coverage, parity, builds, smoke tests |
 
 ---
@@ -1250,12 +1250,12 @@ audit list; server restrictions displayed correctly.
 
 Endpoints / gaps:
 
-- [ ] `GET /api/v1/settings/bank-accounts/{account_id}`
-- [ ] `GET /api/v1/tax-rules/{rule_id}`
-- [ ] `DELETE /api/v1/tax-rules/{rule_id}`
-- [ ] `GET /api/v1/health`
-- [ ] `GET /api/v1/readiness`
-- [ ] Partial: CSV export on `GET /api/v1/reports/{kind}` (`getReportCsv`)
+- [x] `GET /api/v1/settings/bank-accounts/{account_id}`
+- [x] `GET /api/v1/tax-rules/{rule_id}`
+- [x] `DELETE /api/v1/tax-rules/{rule_id}`
+- [x] `GET /api/v1/health`
+- [x] `GET /api/v1/readiness`
+- [x] Partial: CSV export on `GET /api/v1/reports/{kind}` (`getReportCsv`)
 
 Files to edit/add:
 
@@ -1269,36 +1269,41 @@ Files to edit/add:
 
 Steps:
 
-1. [ ] **Bank account single fetch**:
+1. [x] **Bank account single fetch**:
    - When opening the edit bank account modal, fetch
      `fetchBankAccount(id)` and show loading/error before prefilling.
    - Submit existing `updateBankAccount`; refresh list.
-2. [ ] **Tax rules detail/delete**:
+2. [x] **Tax rules detail/delete**:
    - Add “View/Edit” that fetches `fetchTaxRule(id)` to open prefilled detail/
      edit modal (use existing update wrapper for save).
    - Add “Delete” action with `ConfirmDialog` calling `deleteTaxRule(id)`;
      handle backend constraint errors (rule in use) and refresh list.
    - Keep existing activate/deactivate behavior from update endpoint.
-3. [ ] **Report CSV export**:
+3. [x] **Report CSV export**:
    - Add/activate an “Export CSV” button on every report page using the
      current filters (`from`, `to`, `location_id`) and `getReportCsv(kind, query)`.
    - On click: fetch text, create Blob (`text/csv;charset=utf-8`), trigger
      download with a sensible filename (kind + date range); show busy state
      and error alert on failure. Do not reformat the CSV text.
    - Keep JSON report loading unchanged.
-4. [ ] **Health/readiness display**:
+4. [x] **Health/readiness display**:
    - Add wrappers in `system.ts`; display in Settings General system panel
      (near system version) or an operator status card: API liveness, database
      readiness, schema status, last checked, Refresh button.
    - Treat HTTP 503 with JSON body as a valid degraded status (not an unhandled
      error); show which dependency failed without exposing secrets.
    - These endpoints need no session; still render failures clearly.
-5. [ ] Add i18n keys for bank detail, tax delete, CSV export filename/error,
+5. [x] Add i18n keys for bank detail, tax delete, CSV export filename/error,
       health statuses in both locales.
 
 **Acceptance:** bank account edit loads fresh record via GET; tax rule detail
 and delete work; each report page downloads valid CSV matching current
 filters; settings shows health/readiness including 503 degraded states.
+
+- Verification: all 5 endpoint wrappers have UI call sites and CSV export is
+  wired on all seven report pages; `npm run lint` passes, `npx tsc --noEmit`
+  passes, `npm run build` passes (65 routes); `en.json` and `bn.json` are in
+  parity at 1,837 keys each.
 
 ---
 
@@ -1397,16 +1402,16 @@ is implemented and verified.
 - [x] `DELETE /attachments/{attachment_id}`
 
 ### Phase 8 purchasing (10)
-- [ ] `GET /suppliers/{supplier_id}`
-- [ ] `PATCH /suppliers/{supplier_id}`
-- [ ] `GET /purchase-orders/{order_id}`
-- [ ] `PATCH /purchase-orders/{order_id}`
-- [ ] `GET /goods-receipts/{receipt_id}`
-- [ ] `POST /purchases`
-- [ ] `GET /purchases/{purchase_id}`
-- [ ] `PATCH /purchases/{purchase_id}`
-- [ ] `POST /purchases/{purchase_id}/post`
-- [ ] `GET /purchase-returns/{return_id}`
+- [x] `GET /suppliers/{supplier_id}`
+- [x] `PATCH /suppliers/{supplier_id}`
+- [x] `GET /purchase-orders/{order_id}`
+- [x] `PATCH /purchase-orders/{order_id}`
+- [x] `GET /goods-receipts/{receipt_id}`
+- [x] `POST /purchases`
+- [x] `GET /purchases/{purchase_id}`
+- [x] `PATCH /purchases/{purchase_id}`
+- [x] `POST /purchases/{purchase_id}/post`
+- [x] `GET /purchase-returns/{return_id}`
 
 ### Phase 9 quotations/roles/staff (6)
 - [x] `PATCH /quotations/{quotation_id}`
@@ -1428,9 +1433,9 @@ is implemented and verified.
 - [x] `POST /sales/{sale_id}/returns`
 
 ### Phase 12 settings/tax/health + partial (5)
-- [ ] `GET /settings/bank-accounts/{account_id}`
-- [ ] `GET /tax-rules/{rule_id}`
-- [ ] `DELETE /tax-rules/{rule_id}`
-- [ ] `GET /health`
-- [ ] `GET /readiness`
-- [ ] CSV export wired on all report pages (`format=csv`)
+- [x] `GET /settings/bank-accounts/{account_id}`
+- [x] `GET /tax-rules/{rule_id}`
+- [x] `DELETE /tax-rules/{rule_id}`
+- [x] `GET /health`
+- [x] `GET /readiness`
+- [x] CSV export wired on all report pages (`format=csv`)

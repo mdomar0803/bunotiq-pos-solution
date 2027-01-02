@@ -28,7 +28,10 @@ import { Check, Loader2, TriangleAlert } from "lucide-react";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SelectField, TextField } from "@/components/settings/form-controls";
+import { SystemHealth } from "@/components/settings/system-health";
+import { SystemVersion } from "@/components/settings/system-version";
 import { useBusinessSettings } from "@/components/settings/business-settings-provider";
+import { useMessages } from "@/components/i18n/message-provider";
 import type {
   BusinessSettings,
   BusinessSettingsUpdate,
@@ -59,29 +62,21 @@ const businessTypes = [
 
 export default function GeneralSettingsPage() {
   const { settings, loading, error } = useBusinessSettings();
+  const { t } = useMessages();
 
-  if (loading && !settings) {
-    return (
-      <div className="space-y-5">
-        <SettingsHeader
-          title="General Settings"
-          description="The shop's own settings."
-        />
+  return (
+    <div className="space-y-5">
+      <SettingsHeader
+        title="General Settings"
+        description="The shop's own settings."
+      />
+
+      {loading && !settings ? (
         <p className="flex items-center gap-2 py-8 text-[12.5px] text-faint">
           <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
           Loading the settings…
         </p>
-      </div>
-    );
-  }
-
-  if (error && !settings) {
-    return (
-      <div className="space-y-5">
-        <SettingsHeader
-          title="General Settings"
-          description="The shop's own settings."
-        />
+      ) : error && !settings ? (
         <div className="rounded-md border border-negative/25 bg-negative/10 p-3">
           <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-negative">
             <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2.2} />
@@ -89,22 +84,25 @@ export default function GeneralSettingsPage() {
           </p>
           <p className="mt-1.5 text-[12px] text-subtle">{error.message}</p>
         </div>
-      </div>
-    );
-  }
+      ) : settings ? (
+        // The form is keyed on the moment the settings were last written, so
+        // a save or a background refresh discards the old form rather than
+        // reaching in and resetting what somebody is typing.
+        <SettingsFields
+          key={settings.updated_at ?? "initial"}
+          settings={settings}
+        />
+      ) : null}
 
-  if (!settings) return null;
-
-  // The form is keyed on the moment the settings were last written, so
-  // a save or a background refresh discards the old form rather than
-  // reaching in and resetting what somebody is typing.
-  return (
-    <div className="space-y-5">
-      <SettingsHeader
-        title="General Settings"
-        description="The shop's own settings."
-      />
-      <SettingsFields key={settings.updated_at ?? "initial"} settings={settings} />
+      <SettingsSection
+        title={t("settings.system.title")}
+        description={t("settings.system.description")}
+      >
+        <div className="space-y-3">
+          <SystemVersion />
+          <SystemHealth />
+        </div>
+      </SettingsSection>
     </div>
   );
 }

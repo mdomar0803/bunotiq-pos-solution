@@ -46,9 +46,11 @@ import { useMessages } from "@/components/i18n/message-provider";
 import {
   createBankAccount,
   deleteBankAccount,
+  fetchBankAccount,
   updateBankAccount,
 } from "@/lib/api/settings";
 import type { BankAccount } from "@/lib/api/settings";
+import { useResource } from "@/hooks/use-resource";
 
 export function BankAccounts({
   accounts,
@@ -60,7 +62,7 @@ export function BankAccounts({
 }) {
   const { t } = useMessages();
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<BankAccount | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [retiring, setRetiring] = useState<BankAccount | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +96,10 @@ export function BankAccounts({
         <ActionButton
           variant="primary"
           size="sm"
-          onClick={() => setCreating((open) => !open)}
+          onClick={() => {
+            setEditingId(null);
+            setCreating((open) => !open);
+          }}
         >
           {creating ? (
             <X className="size-3.5" strokeWidth={2.2} />
@@ -126,14 +131,15 @@ export function BankAccounts({
         />
       ) : null}
 
-      {editing ? (
-        <BankAccountForm
-          account={editing}
+      {editingId ? (
+        <BankAccountEditor
+          key={editingId}
+          accountId={editingId}
           onSaved={() => {
-            setEditing(null);
+            setEditingId(null);
             onChanged();
           }}
-          onCancel={() => setEditing(null)}
+          onCancel={() => setEditingId(null)}
         />
       ) : null}
 
@@ -150,7 +156,10 @@ export function BankAccounts({
             account={account}
             busy={busyId === account.id}
             onMakeDefault={() => makeDefault(account)}
-            onEdit={() => setEditing(account)}
+            onEdit={() => {
+              setCreating(false);
+              setEditingId(account.id);
+            }}
             onRetire={() => setRetiring(account)}
           />
         ))}
@@ -275,6 +284,64 @@ function BankAccountRow({
         </ActionButton>
       </div>
     </div>
+  );
+}
+
+function BankAccountEditor({
+  accountId,
+  onSaved,
+  onCancel,
+}: {
+  accountId: string;
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useMessages();
+  const account = useResource(() => fetchBankAccount(accountId), [accountId]);
+
+  if (account.loading && !account.data) {
+    return (
+      <div className="rounded-lg border border-line bg-panel p-4">
+        <p
+          className="flex items-center gap-2 text-[12.5px] text-faint"
+          role="status"
+        >
+          <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+          {t("settings.payment.bank.detail.loading")}
+        </p>
+      </div>
+    );
+  }
+
+  if (account.error && !account.data) {
+    return (
+      <div className="rounded-lg border border-line bg-panel p-4" role="alert">
+        <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-negative">
+          <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2.2} />
+          {t("settings.payment.bank.detail.error")}
+        </p>
+        <p className="mt-1.5 text-[12px] text-subtle">{account.error.message}</p>
+        <div className="mt-3 flex items-center gap-2">
+          <ActionButton variant="outline" size="sm" onClick={account.reload}>
+            {t("common.retry")}
+          </ActionButton>
+          <ActionButton variant="outline" size="sm" onClick={onCancel}>
+            {t("settings.payment.bank.form.cancel")}
+          </ActionButton>
+        </div>
+      </div>
+    );
+  }
+
+  if (!account.data) return null;
+
+  return (
+    <BankAccountForm
+      key={`${account.data.id}-${account.data.updated_at ?? ""}`}
+      account={account.data}
+      onSaved={onSaved}
+      onCancel={onCancel}
+    />
   );
 }
 

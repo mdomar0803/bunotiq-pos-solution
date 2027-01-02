@@ -23,6 +23,7 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import { getReport, type TaxRateRow } from "@/lib/api/reports";
 import { formatCurrency, formatPercent } from "@/lib/format";
 
@@ -39,6 +40,11 @@ export default function TaxReportsPage() {
       }),
     [window.from, window.to],
   );
+
+  const csv = useReportExport("tax", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
 
   const data = report.data?.data;
 
@@ -85,6 +91,9 @@ export default function TaxReportsPage() {
       <ReportHeader
         title={t("reports.tax.title")}
         description={t("reports.tax.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters

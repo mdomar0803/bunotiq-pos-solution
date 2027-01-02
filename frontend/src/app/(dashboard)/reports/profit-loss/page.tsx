@@ -19,6 +19,7 @@ import { ReportStat } from "@/components/reports/report-stat";
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import { getReport } from "@/lib/api/reports";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 
@@ -36,6 +37,11 @@ export default function ProfitLossReportPage() {
     [window.from, window.to],
   );
 
+  const csv = useReportExport("profit-loss", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
+
   const data = report.data?.data;
 
   return (
@@ -43,6 +49,9 @@ export default function ProfitLossReportPage() {
       <ReportHeader
         title={t("reports.profitLoss.title")}
         description={t("reports.profitLoss.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters

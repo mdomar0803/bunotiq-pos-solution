@@ -23,8 +23,18 @@
  * because the browser round-tripped it.
  */
 
-import { useMemo, useState } from "react";
-import { Check, Loader2, Plus, TriangleAlert, X } from "lucide-react";
+import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  Loader2,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Modal } from "@/components/inventory/modal";
 import { ActionButton } from "@/components/ui/action-button";
 import {
   SelectField,
@@ -34,11 +44,19 @@ import { useMessages } from "@/components/i18n/message-provider";
 import {
   TAX_TYPES,
   createTaxRule,
+  deleteTaxRule,
+  fetchTaxRule,
   percentToRate,
   rateToPercent,
   updateTaxRule,
 } from "@/lib/api/tax-rules";
-import type { TaxRule, TaxType } from "@/lib/api/tax-rules";
+import type { TaxRule, TaxRuleUpdate, TaxType } from "@/lib/api/tax-rules";
+import { ApiError } from "@/lib/api/client";
+import { useAction, useResource } from "@/hooks/use-resource";
+
+type TaxRuleFormHandle = {
+  save: () => Promise<void>;
+};
 
 export function TaxRules({
   rules,
@@ -49,6 +67,8 @@ export function TaxRules({
 }) {
   const { t } = useMessages();
   const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<TaxRule | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,7 +120,10 @@ export function TaxRules({
         <ActionButton
           variant="primary"
           size="sm"
-          onClick={() => setCreating((open) => !open)}
+          onClick={() => {
+            setEditingId(null);
+            setCreating((open) => !open);
+          }}
         >
           {creating ? (
             <X className="size-3.5" strokeWidth={2.2} />
@@ -146,9 +169,60 @@ export function TaxRules({
             busy={busyId === rule.id}
             onDeactivate={() => deactivate(rule)}
             onMakeDefault={() => makeDefault(rule)}
+            onEdit={() => {
+              setCreating(false);
+              setEditingId(rule.id);
+            }}
+            onDelete={() => setDeleting(rule)}
           />
         ))}
       </div>
+
+      {editingId ? (
+        <TaxRuleEditModal
+          key={editingId}
+          ruleId={editingId}
+          onClose={() => setEditingId(null)}
+          onSaved={onChanged}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        name={
+          deleting ? `${deleting.name} (${deleting.code})` : ""
+        }
+        title={t("settings.tax.delete.title")}
+        confirmLabel={t("settings.tax.delete.confirm")}
+        onConfirm={async () => {
+          if (!deleting) return;
+          try {
+            await deleteTaxRule(deleting.id);
+            onChanged();
+          } catch (caught) {
+            if (caught instanceof ApiError) {
+              const message =
+                caught.code === "tax_rule.in_use"
+                  ? t("settings.tax.errors.inUse")
+                  : caught.code === "tax_rule.is_default"
+                    ? t("settings.tax.errors.isDefault")
+                    : null;
+              if (message) {
+                throw new ApiError(
+                  caught.status,
+                  caught.code,
+                  message,
+                  caught.params,
+                  caught.details,
+                  caught.body,
+                );
+              }
+            }
+            throw caught;
+          }
+        }}
+      />
     </div>
   );
 }
@@ -158,11 +232,15 @@ function TaxRuleRow({
   busy,
   onDeactivate,
   onMakeDefault,
+  onEdit,
+  onDelete,
 }: {
   rule: TaxRule;
   busy: boolean;
   onDeactivate: () => void;
   onMakeDefault: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const { t } = useMessages();
 
@@ -235,10 +313,245 @@ function TaxRuleRow({
             {t("settings.tax.retiredNote")}
           </span>
         )}
+
+        <ActionButton
+          variant="outline"
+          size="sm"
+          onClick={onEdit}
+          disabled={busy}
+          aria-label={t("settings.tax.action.edit")}
+        >
+          <Pencil className="size-3.5" strokeWidth={2.2} />
+        </ActionButton>
+
+        <ActionButton
+          variant="outline"
+          size="sm"
+          onClick={onDelete}
+          disabled={busy}
+          aria-label={t("settings.tax.action.delete")}
+        >
+          <Trash2 className="size-3.5" strokeWidth={2.2} />
+        </ActionButton>
       </div>
     </div>
   );
 }
+
+function TaxRuleEditModal({
+  ruleId,
+  onClose,
+  onSaved,
+}: {
+  ruleId: string;
+  onClose: () => void;
+  /** Called after the rule is saved, so the list can reload. */
+  onSaved: () => void;
+}) {
+  const { t } = useMessages();
+  const editor = useRef<TaxRuleFormHandle>(null);
+
+  const rule = useResource(() => fetchTaxRule(ruleId), [ruleId]);
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t("settings.tax.edit.title")}
+      size="md"
+      showSubmit={Boolean(rule.data)}
+      onSubmit={() => {
+        void editor.current?.save();
+        return false;
+      }}
+      submitLabel={t("settings.tax.form.save")}
+      cancelLabel={t("common.cancel")}
+    >
+      {rule.loading && !rule.data ? (
+        <p
+          className="flex items-center gap-2 text-[12.5px] text-faint"
+          role="status"
+        >
+          <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+          {t("settings.tax.detail.loading")}
+        </p>
+      ) : rule.error && !rule.data ? (
+        <div role="alert" className="space-y-2">
+          <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-negative">
+            <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2.2} />
+            {t("settings.tax.detail.error")}
+          </p>
+          <p className="text-[12px] text-subtle">{rule.error.message}</p>
+          <ActionButton variant="outline" size="sm" onClick={rule.reload}>
+            {t("common.retry")}
+          </ActionButton>
+        </div>
+      ) : rule.data ? (
+        <TaxRuleEditForm
+          key={`${rule.data.id}-${rule.data.updated_at}`}
+          ref={editor}
+          rule={rule.data}
+          onSaved={onSaved}
+          onClose={onClose}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+const TaxRuleEditForm = forwardRef<
+  TaxRuleFormHandle,
+  {
+    rule: TaxRule;
+    onSaved: () => void;
+    onClose: () => void;
+  }
+>(function TaxRuleEditForm({ rule, onSaved, onClose }, ref) {
+  const { t } = useMessages();
+  const { busy, error, run } = useAction();
+
+  const [name, setName] = useState(rule.name);
+  const [percent, setPercent] = useState(rateToPercent(rule.rate));
+  const [taxType, setTaxType] = useState<TaxType>(rule.tax_type);
+  const [taxIncluded, setTaxIncluded] = useState(rule.tax_included_in_price);
+  const [isDefault, setIsDefault] = useState(rule.is_default);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const taxTypeOptions = useMemo(
+    () =>
+      TAX_TYPES.map((value) => ({
+        value,
+        label: t(`settings.tax.types.${value}`),
+      })),
+    [t],
+  );
+
+  async function save() {
+    if (busy) return;
+    setValidationError(null);
+
+    const trimmedName = name.trim();
+    if (!trimmedName || !percent.trim()) {
+      setValidationError(t("common.requiredField"));
+      return;
+    }
+
+    const body: TaxRuleUpdate = {};
+
+    if (trimmedName !== rule.name) body.name = trimmedName;
+    if (percent !== rateToPercent(rule.rate)) {
+      body.rate = percentToRate(percent);
+    }
+    if (taxType !== rule.tax_type) body.tax_type = taxType;
+    if (taxIncluded !== rule.tax_included_in_price) {
+      body.tax_included_in_price = taxIncluded;
+    }
+    if (isDefault !== rule.is_default) body.is_default = isDefault;
+
+    if (Object.keys(body).length === 0) {
+      onClose();
+      return;
+    }
+
+    const failure = await run(() => updateTaxRule(rule.id, body));
+    if (failure) return;
+
+    onSaved();
+    onClose();
+  }
+
+  useImperativeHandle(ref, () => ({ save: () => save() }));
+
+  const errorMessage = error
+    ? error.code === "tax_rule.in_use"
+      ? t("settings.tax.errors.inUse")
+      : error.code === "tax_rule.is_default"
+        ? t("settings.tax.errors.isDefault")
+        : error.code === "tax_rule.code_taken"
+          ? t("settings.tax.errors.codeTaken")
+          : error.message
+    : null;
+
+  const shownError = validationError ?? errorMessage;
+
+  return (
+    <div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label={t("settings.tax.form.code")}
+          value={rule.code}
+          readOnly
+          inputClassName="font-mono"
+          hint={t("settings.tax.detail.codeHint")}
+        />
+
+        <TextField
+          label={t("settings.tax.form.name")}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t("settings.tax.form.namePlaceholder")}
+          data-autofocus
+        />
+
+        <TextField
+          label={t("settings.tax.form.rate")}
+          type="number"
+          step="0.01"
+          min="0"
+          max="100"
+          value={percent}
+          onChange={(event) => setPercent(event.target.value)}
+          hint={t("settings.tax.form.rateHint")}
+        />
+
+        <SelectField
+          label={t("settings.tax.form.type")}
+          value={taxType}
+          onChange={(event) => setTaxType(event.target.value as TaxType)}
+          options={taxTypeOptions}
+        />
+      </div>
+
+      <div className="mt-4 space-y-2.5">
+        <label className="flex items-center gap-2 text-[12.5px] text-body">
+          <input
+            type="checkbox"
+            checked={taxIncluded}
+            onChange={(event) => setTaxIncluded(event.target.checked)}
+            className="size-3.5 accent-brand"
+          />
+          {t("settings.tax.form.taxIncluded")}
+        </label>
+
+        <label className="flex items-center gap-2 text-[12.5px] text-body">
+          <input
+            type="checkbox"
+            checked={isDefault}
+            onChange={(event) => setIsDefault(event.target.checked)}
+            className="size-3.5 accent-brand"
+          />
+          {t("settings.tax.form.isDefault")}
+        </label>
+      </div>
+
+      {shownError ? (
+        <p
+          className="mt-3 flex items-center gap-1.5 text-[12px] font-medium text-negative"
+          role="alert"
+        >
+          <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2.2} />
+          {shownError}
+        </p>
+      ) : null}
+
+      {busy ? (
+        <p className="mt-3 text-[12px] text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      ) : null}
+    </div>
+  );
+});
 
 function CreateRuleForm({
   onCreated,

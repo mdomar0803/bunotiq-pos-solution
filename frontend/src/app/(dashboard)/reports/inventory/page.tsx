@@ -24,6 +24,7 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import { getReport, type StockRow } from "@/lib/api/reports";
 import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
@@ -40,6 +41,11 @@ export default function InventoryReportsPage() {
       }),
     [window.from, window.to],
   );
+
+  const csv = useReportExport("inventory", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
 
   const data = report.data?.data;
 
@@ -91,6 +97,9 @@ export default function InventoryReportsPage() {
       <ReportHeader
         title={t("reports.inventory.title")}
         description={t("reports.inventory.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters

@@ -24,6 +24,7 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import {
   getReport,
   type CustomerGroupRow,
@@ -45,6 +46,11 @@ export default function CustomerReportsPage() {
       }),
     [window.from, window.to],
   );
+
+  const csv = useReportExport("customers", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
 
   const data = report.data?.data;
 
@@ -96,6 +102,9 @@ export default function CustomerReportsPage() {
       <ReportHeader
         title={t("reports.customers.title")}
         description={t("reports.customers.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters

@@ -31,6 +31,7 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import { getReport, type CashierRow, type TopMedicineRow } from "@/lib/api/reports";
 import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
@@ -47,6 +48,11 @@ export default function SalesReportsPage() {
       }),
     [window.from, window.to],
   );
+
+  const csv = useReportExport("sales", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
 
   const data = report.data?.data;
 
@@ -122,6 +128,9 @@ export default function SalesReportsPage() {
       <ReportHeader
         title={t("reports.sales.title")}
         description={t("reports.sales.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters

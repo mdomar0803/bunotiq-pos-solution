@@ -9,7 +9,7 @@
  * not a re-run of it.
  */
 
-import { Download } from "lucide-react";
+import { Download, Loader2, TriangleAlert } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { ActionButton } from "@/components/ui/action-button";
 import { useMessages } from "@/components/i18n/message-provider";
@@ -21,6 +21,8 @@ type ReportHeaderProps = {
   onExport?: () => void;
   /** Whether the export is in flight. */
   busy?: boolean;
+  /** The server's reason, when the export failed. */
+  exportError?: string | null;
 };
 
 export function ReportHeader({
@@ -28,19 +30,42 @@ export function ReportHeader({
   description,
   onExport,
   busy,
+  exportError,
 }: ReportHeaderProps) {
   const { t } = useMessages();
+  const errorText = t("reports.csv.error");
 
   return (
-    <PageHeader
-      title={title}
-      description={description}
-      actions={
-        <ActionButton variant="outline" onClick={onExport} disabled={busy}>
-          <Download className="size-4" strokeWidth={1.9} />
-          {t("reports.export")}
-        </ActionButton>
-      }
-    />
+    <div className="space-y-3">
+      <PageHeader
+        title={title}
+        description={description}
+        actions={
+          <ActionButton variant="outline" onClick={onExport} disabled={busy}>
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" strokeWidth={1.9} />
+            ) : (
+              <Download className="size-4" strokeWidth={1.9} />
+            )}
+            {busy ? t("reports.exportingCsv") : t("reports.exportCsv")}
+          </ActionButton>
+        }
+      />
+
+      {exportError ? (
+        <div
+          className="rounded-md border border-negative/25 bg-negative/10 p-3"
+          role="alert"
+        >
+          <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-negative">
+            <TriangleAlert className="size-3.5 shrink-0" strokeWidth={2.2} />
+            {errorText}
+          </p>
+          {exportError !== errorText ? (
+            <p className="mt-1.5 text-[12px] text-subtle">{exportError}</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

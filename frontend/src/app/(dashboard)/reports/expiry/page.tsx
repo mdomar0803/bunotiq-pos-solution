@@ -22,6 +22,7 @@ import {
 import { ResourceState } from "@/components/ui/resource-state";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
+import { useReportExport } from "@/components/reports/use-report-export";
 import { getReport, type ExpiryItemRow } from "@/lib/api/reports";
 import { formatCurrency, formatNumber, formatQuantity } from "@/lib/format";
 
@@ -38,6 +39,11 @@ export default function ExpiryReportsPage() {
       }),
     [window.from, window.to],
   );
+
+  const csv = useReportExport("expiry", {
+    from: window.from || report.data?.meta.from || undefined,
+    to: window.to || report.data?.meta.to || undefined,
+  });
 
   const data = report.data?.data;
 
@@ -103,6 +109,9 @@ export default function ExpiryReportsPage() {
       <ReportHeader
         title={t("reports.expiry.title")}
         description={t("reports.expiry.subtitle")}
+        onExport={() => void csv.exportCsv()}
+        busy={csv.exporting}
+        exportError={csv.error}
       />
 
       <ReportFilters
