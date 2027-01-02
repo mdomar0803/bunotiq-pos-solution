@@ -280,10 +280,12 @@ export function getDispensing(
 export function createDispensing(
   prescriptionId: string,
   body: DispensingCreate,
+  idempotencyKey?: string,
 ): Promise<DataResponse<DispensingDetail>> {
   return post<DataResponse<DispensingDetail>>(
     `/prescriptions/${prescriptionId}/dispensings`,
     body,
+    { "Idempotency-Key": idempotencyKey ?? newIdempotencyKey() },
   );
 }
 

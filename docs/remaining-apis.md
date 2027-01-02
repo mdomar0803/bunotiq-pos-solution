@@ -208,7 +208,9 @@ is reached through the URL builder `prescriptions.ts:attachmentContentUrl`
   (sales create/payment/return, purchase create/return, quotation convert,
   prescription create/dispensing, expense/income create, stock
   adjustment/transfer/dispatch/receive/count post) are called through
-  wrappers that send the header.
+  wrappers that send the header. Final re-verification corrected
+  `createDispensing`, which had omitted the header, and its dialog now keeps
+  one key per attempt for retries.
 - Permissions: UI gating mirrors backend route permissions; live API checks
   confirmed unauthenticated `401`, cashier `403` on audit/tax/role actions,
   and `403 auth.csrf_failed` when the CSRF header is missing.
@@ -219,3 +221,13 @@ is reached through the URL builder `prescriptions.ts:attachmentContentUrl`
   owner session; safe write cycles for manufacturers, dosage forms, unit
   conversions, tax rules, and prescription attachments (upload → content
   with `no-store` → delete) passed and cleaned up.
+- Manual E2E (2 January 2027): every flow in the plan's manual checklist was
+  driven live through the API — audit verify/rebuild, 2FA enrol/verify/
+  disable + `staff/me/password`, full catalogue and conversion cycles,
+  customer/group edit, register-session review, expense/income cycles,
+  supplier/PO/GRN/purchase/return cycles, quotation reject, role and staff
+  administration, bank-account and tax-rule cycles, CSV export on all seven
+  reports, and health/readiness. Records the API cannot delete are left
+  cancelled/rejected/disabled and marked "E2E"; the one test unit of stock
+  was returned via a `subtraction` adjustment. `POST /cash-registers` still
+  fails with the Phase 6 backend defect.

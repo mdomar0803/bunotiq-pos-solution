@@ -34,6 +34,7 @@ import { useAction } from "@/hooks/use-resource";
 import { useFormReset } from "@/hooks/use-form-reset";
 import {
   createDispensing,
+  newIdempotencyKey,
   type PrescriptionDetail,
 } from "@/lib/api/prescriptions";
 import { listPaymentMethods, type PaymentMethod } from "@/lib/api/sales";
@@ -109,6 +110,9 @@ const DispenseForm = forwardRef<
   const { t } = useMessages();
   const { busy, error, run } = useAction();
 
+  // One key per form attempt, reused across retries: a lost response can
+  // never dispense (and sell) the same lines twice.
+  const [idempotencyKey] = useState(() => newIdempotencyKey());
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [paymentMethodId, setPaymentMethodId] = useState("");
   const [amount, setAmount] = useState("");
@@ -164,12 +168,16 @@ const DispenseForm = forwardRef<
     if (items.length === 0) return;
 
     const failure = await run(() =>
-      createDispensing(prescription.id, {
-        customer_id: prescription.customer_id,
-        payment_method_id: onAccount ? null : paymentMethodId || null,
-        amount: onAccount ? null : amount.trim() || null,
-        items,
-      }),
+      createDispensing(
+        prescription.id,
+        {
+          customer_id: prescription.customer_id,
+          payment_method_id: onAccount ? null : paymentMethodId || null,
+          amount: onAccount ? null : amount.trim() || null,
+          items,
+        },
+        idempotencyKey,
+      ),
     );
 
     if (failure) return;

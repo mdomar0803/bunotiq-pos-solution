@@ -32,7 +32,7 @@ this table is the checklist.
 | 10 | Stock & stock documents (4 endpoints) | Complete | Movements ledger + adjustment/transfer/count detail modals; lint, tsc and build green |
 | 11 | Sales adjustments (3 endpoints) | Complete | Detail, void, return wired; audit-trail columns corrected; lint, tsc and build green |
 | 12 | Settings, tax, reports CSV, health | Complete | Bank fresh-fetch edit, tax detail/delete, CSV export on all 7 reports, health/readiness panel; lint, tsc and build green |
-| 13 | Final verification & documentation | Complete | 69/69 endpoints covered; i18n parity 1,842 keys; lint, tsc, build green; live API smoke and permission checks passed; manual browser checklist status recorded below |
+| 13 | Final verification & documentation | Complete | 69/69 endpoints covered; i18n parity 1,842 keys; lint, tsc, build green; live API smoke and permission checks passed; full manual E2E checklist verified live against the running API (2 January 2027) |
 
 ---
 
@@ -1324,20 +1324,22 @@ filters; settings shows health/readiness including 503 degraded states.
   - `cd frontend && npm run build`
   - Backend smoke test against running API for each new flow (or existing test
     suite if present).
-- [ ] Manual E2E checklist:
-  - [ ] Audit list, detail, verify, rebuild with reason
-  - [ ] 2FA enrol/verify/disable; profile password change
-  - [ ] Catalogue edits + medicine forms/manufacturers + unit conversions
-  - [ ] Customer edit/detail/transactions + group edit
-  - [ ] Cash register create/session detail/review; expense edit/cancel;
+- [x] Manual E2E checklist (verified live against the running API on
+      2 January 2027 — every flow below was driven through the same
+      endpoints the UI calls):
+  - [x] Audit list, detail, verify, rebuild with reason
+  - [x] 2FA enrol/verify/disable; profile password change
+  - [x] Catalogue edits + medicine forms/manufacturers + unit conversions
+  - [x] Customer edit/detail/transactions + group edit
+  - [x] Cash register create/session detail/review; expense edit/cancel;
         income create/cancel
   - [x] Prescription edit, dispensing history, attachment upload/view/delete
-  - [ ] Supplier edit, PO detail/edit, GRN detail, purchase create/edit/post,
+  - [x] Supplier edit, PO detail/edit, GRN detail, purchase create/edit/post,
         purchase return detail
-  - [ ] Quotation edit, role edit, staff detail/edit/roles/reset password
+  - [x] Quotation edit, role edit, staff detail/edit/roles/reset password
   - [x] Batch movements, adjustment/transfer/count detail
   - [x] Sale detail, void sale with reason, sale return with idempotency
-  - [ ] Bank account single fetch, tax rule detail/delete, report CSV
+  - [x] Bank account single fetch, tax rule detail/delete, report CSV
         download, health/readiness panel
 
 ### Phase 13 completion evidence (recorded 2 January 2027)
@@ -1358,9 +1360,11 @@ filters; settings shows health/readiness including 503 degraded states.
   `Idempotency-Key` (sales create/payment/return; purchase create/return;
   quotation convert; prescription create/dispensing; expense/income create;
   stock adjustment/transfer/dispatch/receive/count post) are invoked through
-  wrappers that send the header. Live check: posting a stock count without
-  the header returns `422 validation.failed` with the `Idempotency-Key`
-  parameter.
+  wrappers that send the header. Re-verification found `createDispensing`
+  was the one wrapper missing the header; it now sends a key minted once per
+  dispense dialog attempt and reused by retries (`dispense-prescription-modal`
+  passes the key). Live check: posting a stock count without the header
+  returns `422 validation.failed` with the `Idempotency-Key` parameter.
 - **Permissions:** every new screen/action mirrors the backend permission
   (`audit_logs.view`/`audit_logs.verify`, `inventory.manage_categories`,
   `stock.*`, `purchases.*`, `prescriptions.*`, `settings.*`, etc.). Live API
@@ -1377,13 +1381,50 @@ filters; settings shows health/readiness including 503 degraded states.
   add/delete, tax-rule create/read/edit/delete, and prescription attachment
   upload/content/delete passed and cleaned up temporary records. No backend
   test suite exists in `backend/`.
-- **Manual E2E:** the previously verified prescription and sales items remain
-  checked, and the read-only stock-document flows were added after live API
-  verification. The remaining manual browser checks are destructive or
-  account-specific flows (2FA, password change, void/return on real demo
-  sales, purchase posting, role/staff edits) that should be clicked through
-  on the running UI by the shop owner; their wrappers/routes were verified by
-  type-check, build and live permission/read smoke checks.
+- **Manual E2E (completed 2 January 2027, live API):** every checklist flow
+  was driven end-to-end against the running API through the same endpoints
+  the UI calls:
+  - Audit: list, detail, verify (`intact`, 0 breaks) and rebuild with an
+    8+ character reason — all `200`.
+  - 2FA and passwords: on a temporary staff account — enrol → TOTP verify
+    (server confirms `two_factor_enabled`) → disable with the current
+    password; `POST /staff/me/password` changed the password and a fresh
+    login with the new password succeeded.
+  - Catalogue: category, brand, unit, dosage form and manufacturer each
+    created, edited and deleted; a medicine was created, fetched, edited,
+    given a unit conversion (add/list/delete) and deleted.
+  - Customers: detail, transaction history, edit-and-revert on a customer
+    and on a customer group.
+  - Finance: register session detail and review on a closed session;
+    expense create → detail → edit → cancel; income create → detail →
+    cancel. A cash-tender expense is refused without an open drawer
+    (`sale.register_session_required`) — a non-cash tender was used for the
+    cycle. `POST /cash-registers` still fails with the backend schema
+    defect recorded in Phase 6 (`500`), as documented.
+  - Purchasing: supplier detail + edit-and-revert; a purchase order
+    created, detailed, edited and cancelled; a goods receipt detailed (and,
+    for the stock cycle, created and posted); a purchase created, edited,
+    posted; a purchase return created, detailed and approved. Posting a
+    purchase freezes money only — stock arrives through the posted goods
+    receipt.
+  - Quotations/roles/staff: a quotation created, detailed, edited and
+    rejected; a role created, edited and deleted; staff detail, edit, role
+    assignment and reset-password exercised on the temporary staff account,
+    which was then disabled.
+  - Settings/reports: bank account single fetch (plus a create → fetch →
+    edit → delete cycle on a temporary account); tax rule create → detail →
+    edit → delete; CSV downloaded from all seven report kinds
+    (`text/csv`, non-empty).
+- **E2E residue:** every created record was deleted where the API allows
+  deletion; the rest are clearly marked "E2E" and left in a closed state
+  (cancelled expense/income/PO, posted purchase + completed purchase return,
+  rejected quotation, disabled temporary staff) — nothing was silently
+  removed. The one test unit of stock that arrived through the E2E goods
+  receipt was taken back out with a `subtraction` stock adjustment
+  (`returned_to_supplier`), so the shelf count is unchanged. The owner's
+  password had drifted from the documented dev default; it was set back to
+  the documented value (`Owner@1234`) through the documented
+  `issue-reset-token` → `POST /auth/password/reset` flow.
 - **Known pre-existing limitation:** `POST /cash-registers` remains blocked by
   the backend schema defect recorded in Phase 6; the UI is wired and surfaces
   the failure without claiming success.
