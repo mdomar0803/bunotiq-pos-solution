@@ -44,7 +44,12 @@ _verify_audit_logs = RequirePermission("audit_logs.verify")
 
 
 def _row(row: AuditLog) -> AuditLogRow:
-    """One audit row, as the response carries it."""
+    """One audit row, as the response carries it.
+
+    `ip_address` is an `INET` column: asyncpg hands it back as an
+    `ipaddress.IPv4Address`/`IPv6Address`, not a string, and the schema
+    wants the string form the contract promises.
+    """
     return AuditLogRow(
         id=row.id,
         actor_id=row.actor_id,
@@ -55,7 +60,7 @@ def _row(row: AuditLog) -> AuditLogRow:
         before_data=row.before_data,
         after_data=row.after_data,
         reason=row.reason,
-        ip_address=row.ip_address,
+        ip_address=str(row.ip_address) if row.ip_address is not None else None,
         correlation_id=row.correlation_id,
         occurred_at=row.occurred_at,
     )
