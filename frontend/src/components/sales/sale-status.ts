@@ -61,3 +61,25 @@ export const paymentStatusTones: Record<PaymentStatus, StatusTone> = {
   paid: "positive",
   refunded: "info",
 };
+
+/**
+ * The reason codes the return dialog offers.
+ *
+ * The server accepts any short code (`reason_code` is free text, at
+ * most 40 characters) — these are the ones the counter picks from,
+ * so the client never sends a code the returns screen cannot label.
+ */
+export const SALE_RETURN_REASONS = [
+  "customer_request",
+  "damaged",
+  "expired",
+  "wrong_item",
+  "quality_issue",
+] as const;
+
+/** The dispositions a returned line can take (data-dictionary §9.5). */
+export const SALE_RETURN_DISPOSITIONS = [
+  "return_to_stock",
+  "quarantine",
+  "dispose",
+] as const;

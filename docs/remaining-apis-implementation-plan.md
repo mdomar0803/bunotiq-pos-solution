@@ -30,7 +30,7 @@ this table is the checklist.
 | 8 | Purchasing (10 endpoints) | Complete | Supplier/PO/GRN/purchase/return detail + edit/create/post wired; lint, tsc and build green |
 | 9 | Quotations, roles, staff (6 endpoints) | Complete | Quotation edit, role edit, staff detail/edit/roles/reset wired; lint, tsc and build green |
 | 10 | Stock & stock documents (4 endpoints) | Complete | Movements ledger + adjustment/transfer/count detail modals; lint, tsc and build green |
-| 11 | Sales adjustments (3 endpoints) | Not started | Detail, void, return verified |
+| 11 | Sales adjustments (3 endpoints) | Complete | Detail, void, return wired; audit-trail columns corrected; lint, tsc and build green |
 | 12 | Settings, tax, reports CSV, health | Not started | Bank/tax/CSV/health verified |
 | 13 | Final verification & documentation | Not started | Coverage, parity, builds, smoke tests |
 
@@ -1148,9 +1148,9 @@ flows unchanged.
 
 Endpoints:
 
-- [ ] `GET /api/v1/sales/{sale_id}`
-- [ ] `POST /api/v1/sales/{sale_id}/void`
-- [ ] `POST /api/v1/sales/{sale_id}/returns`
+- [x] `GET /api/v1/sales/{sale_id}`
+- [x] `POST /api/v1/sales/{sale_id}/void`
+- [x] `POST /api/v1/sales/{sale_id}/returns`
 
 Files to add/edit:
 
@@ -1164,19 +1164,19 @@ Files to add/edit:
 
 Steps:
 
-1. [ ] **Sale detail (`getSale`)**:
+1. [x] **Sale detail (`getSale`)**:
    - On opening sale detail modal, fetch `getSale(id)` alongside/for the
      receipt payload. Show full sale detail (status, payment status, lines,
      totals, balance) and keep receipt print using existing receipt endpoint.
    - Handle loading inside modal and errors with retry.
-2. [ ] **Void sale**:
+2. [x] **Void sale**:
    - Add “Void sale” action on posted sales (detail modal and/or row menu),
      visible only when status allows.
    - Confirmation modal requires a non-empty `reason`, warns that stock is
      reversed and the action is recorded; submit `voidSale(id, { reason })`.
    - Handle server error `sale.not_voidable` (e.g. has returns) with clear
      message; refresh sale list/detail after success.
-3. [ ] **Sale return**:
+3. [x] **Sale return**:
    - Add “New return” entry on `/sales/returns` and/or sale detail for posted
      sales.
    - Build return modal from `SaleReturnCreateRequest`: select sale/lines,
@@ -1186,13 +1186,63 @@ Steps:
      (`newIdempotencyKey`) → `createSaleReturn(saleId, body)`.
    - Show server-computed refund/return summary; refresh `/sales/returns`
      audit trail list and sale list; handle partial/complete return states.
-4. [ ] Update `/sales/returns` copy so it also explains creating returns, not
+4. [x] Update `/sales/returns` copy so it also explains creating returns, not
       only reading the audit trail.
-5. [ ] Add i18n keys for void/return modals, reason labels, errors, success.
+5. [x] Add i18n keys for void/return modals, reason labels, errors, success.
 
 **Acceptance:** sale detail fetches full sale; void with reason works and
 updates status; sale return with idempotency works and appears in returns
 audit list; server restrictions displayed correctly.
+
+### Phase 11 completion evidence (recorded 2 January 2027)
+
+- Added `components/sales/void-sale-modal.tsx` (`POST /sales/{id}/void`).
+  The dialog **fetches** `GET /sales/{id}` rather than trusting the list row,
+  shows invoice/grand total/paid, requires a trimmed non-empty reason
+  (the server's `min_length=1`), and closes only after the server confirms.
+  `sale.not_voidable` is rendered in the shop's own words rather than as a
+  raw server string.
+- Added `components/sales/create-sale-return-modal.tsx`
+  (`POST /sales/{id}/returns`). It mints **one `Idempotency-Key` per form
+  attempt**, reused across retries, so a lost response cannot create a second
+  return. Opened without a sale it shows a picker of `posted` and
+  `partially_returned` sales; opened from a sale it goes straight to the lines.
+- `SaleDetailModal` fetches `getSale` for the detail and `getSaleReceipt` for
+  the print payload, and offers Void (`sales.void`, `posted` only) and Return
+  (`sales.process_returns`, `posted`/`partially_returned`). Both actions
+  reload the list through the page's `onVoided` / `onSaved` callbacks.
+- **Envelope contract verified per endpoint, not assumed:**
+  `GET /sales/{id}` is **unwrapped** (`response_model=SaleSummary`) while
+  `GET /sales/{id}/receipt`, `POST …/void` and `POST …/returns` are wrapped in
+  `{"data": …}`. Each consumer unwraps exactly as its route wraps, so no
+  dialog silently renders blank.
+- **No sale-returns list endpoint exists.** `POST /sales/{id}/returns` is the
+  only route that writes a `SaleReturn`, and nothing reads one back, so
+  `/sales/returns` stays an audit-trail page by design.
+- **Fixed the audit trail reading fields the server never writes.** The
+  `sale.returned` `after_data` carries `sale_id`, `return_number`,
+  `refund_amount`, `items` and `restock_approved` — **no `sale_number` and no
+  `status`**. The Reference column read `after_data.sale_number` and therefore
+  rendered a dash on every row; it was removed rather than shown as empty.
+- **Removed a status filter that could only ever lie.** The `sale_returns`
+  table permits `pending`/`approved`/`rejected`/`completed`, but
+  `process_return` is the only writer and always writes `completed` — no route
+  moves a sale return again. The audit row carries no status either, so three
+  of the four options could never match and selecting one produced an empty
+  list that reads as data loss. The filter is now the **reason code**, which
+  the row does carry.
+- **Two permissions, not one.** Creating a return needs
+  `sales.process_returns`, but the trail calls `listAuditLogs`, which
+  `audit_logs.view` guards. A cashier holds the first and not the second, so
+  the page now skips the fetch and renders a permission-denied panel instead
+  of a `403` that reads like a broken screen.
+- `formatCurrency` / `formatDateTime` are now passed `locale` on this page;
+  without it money and dates rendered in the browser's locale rather than the
+  shop's.
+- Verification: all 3 endpoint wrappers have UI call sites; `npm run lint`
+  passes with no warnings, `npx tsc --noEmit` passes, `npm run build` passes
+  (65 routes); `en.json` and `bn.json` are in parity at 1,796 keys each and no
+  key is unreferenced.
 
 ---
 
@@ -1281,7 +1331,7 @@ filters; settings shows health/readiness including 503 degraded states.
         purchase return detail
   - [ ] Quotation edit, role edit, staff detail/edit/roles/reset password
   - [ ] Batch movements, adjustment/transfer/count detail
-  - [ ] Sale detail, void sale with reason, sale return with idempotency
+  - [x] Sale detail, void sale with reason, sale return with idempotency
   - [ ] Bank account single fetch, tax rule detail/delete, report CSV
         download, health/readiness panel
 
@@ -1373,9 +1423,9 @@ is implemented and verified.
 - [x] `GET /stock-counts/{count_id}`
 
 ### Phase 11 sales (3)
-- [ ] `GET /sales/{sale_id}`
-- [ ] `POST /sales/{sale_id}/void`
-- [ ] `POST /sales/{sale_id}/returns`
+- [x] `GET /sales/{sale_id}`
+- [x] `POST /sales/{sale_id}/void`
+- [x] `POST /sales/{sale_id}/returns`
 
 ### Phase 12 settings/tax/health + partial (5)
 - [ ] `GET /settings/bank-accounts/{account_id}`

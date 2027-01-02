@@ -24,6 +24,8 @@ import { Toolbar, SearchField, Select } from "@/components/inventory/toolbar";
 import { IconTile } from "@/components/inventory/icon-tile";
 import { StatusBadge } from "@/components/inventory/status-badge";
 import { SaleDetailModal } from "@/components/sales/sale-detail-modal";
+import { VoidSaleModal } from "@/components/sales/void-sale-modal";
+import { CreateSaleReturnModal } from "@/components/sales/create-sale-return-modal";
 import {
   paymentStatusTones,
   type PaymentStatus,
@@ -43,6 +45,8 @@ export default function InvoicesPage() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [voidId, setVoidId] = useState<string | null>(null);
+  const [returnId, setReturnId] = useState<string | null>(null);
 
   const sales = useResource<SaleListItem[]>(
     () =>
@@ -194,7 +198,34 @@ export default function InvoicesPage() {
         open={detailId !== null}
         onClose={() => setDetailId(null)}
         saleId={detailId}
+        onVoid={(id) => {
+          setDetailId(null);
+          setVoidId(id);
+        }}
+        onReturn={(id) => {
+          setDetailId(null);
+          setReturnId(id);
+        }}
       />
+
+      {voidId ? (
+        <VoidSaleModal
+          saleId={voidId}
+          onClose={() => setVoidId(null)}
+          onVoided={() => {
+            setVoidId(null);
+            sales.reload();
+          }}
+        />
+      ) : null}
+
+      {returnId ? (
+        <CreateSaleReturnModal
+          saleId={returnId}
+          onClose={() => setReturnId(null)}
+          onSaved={sales.reload}
+        />
+      ) : null}
     </div>
   );
 }

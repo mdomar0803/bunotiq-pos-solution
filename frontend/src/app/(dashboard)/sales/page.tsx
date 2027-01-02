@@ -18,6 +18,11 @@
  *
  * **The invoice number is the sale number.** There is no separate
  * invoice entity in this system — the invoice *is* the posted sale.
+ *
+ * **A posted sale is adjusted, never edited.** The row menu offers a
+ * void (`sales.void`) and a return (`sales.process_returns`) for the
+ * sales those permissions and statuses allow; both are new documents
+ * against the sale, written by their own dialogs.
  */
 
 import { useMemo, useState } from "react";
@@ -34,6 +39,8 @@ import { StatusBadge } from "@/components/inventory/status-badge";
 import { RowMenu } from "@/components/inventory/row-menu";
 import { SummaryCard } from "@/components/inventory/summary-card";
 import { SaleDetailModal } from "@/components/sales/sale-detail-modal";
+import { VoidSaleModal } from "@/components/sales/void-sale-modal";
+import { CreateSaleReturnModal } from "@/components/sales/create-sale-return-modal";
 import {
   paymentStatusTones,
   saleStatusTones,
@@ -41,6 +48,7 @@ import {
   type SaleStatus,
 } from "@/components/sales/sale-status";
 import { ResourceState } from "@/components/ui/resource-state";
+import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
 import { listSales, type SaleListItem } from "@/lib/api/sales";
@@ -51,12 +59,21 @@ const PAGE_SIZE = 25;
 export default function AllSalesPage() {
   const { t, locale } = useMessages();
   const router = useRouter();
+  const { can } = useSession();
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [payment, setPayment] = useState("all");
   const [page, setPage] = useState(1);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [voidId, setVoidId] = useState<string | null>(null);
+  const [returnId, setReturnId] = useState<string | null>(null);
+
+  // The server re-checks both on the write; these only decide whether
+  // the action is drawn at all. An absent affordance is honest, a
+  // dead one is not.
+  const canVoid = can("sales.void");
+  const canReturn = can("sales.process_returns");
 
   const sales = useResource<SaleListItem[]>(
     () =>
@@ -177,6 +194,28 @@ export default function AllSalesPage() {
               label: t("common.view"),
               onSelect: () => setDetailId(sale.id),
             },
+            // Only a posted sale can be voided — a partly returned one
+            // has returns against it and the server refuses it
+            // (`sale.not_voidable`).
+            ...(canVoid && sale.status === "posted"
+              ? [
+                  {
+                    label: t("sales.void.action"),
+                    destructive: true,
+                    onSelect: () => setVoidId(sale.id),
+                  },
+                ]
+              : []),
+            ...(canReturn &&
+            (sale.status === "posted" ||
+              sale.status === "partially_returned")
+              ? [
+                  {
+                    label: t("salesReturns.add"),
+                    onSelect: () => setReturnId(sale.id),
+                  },
+                ]
+              : []),
           ]}
         />
       ),
@@ -290,7 +329,34 @@ export default function AllSalesPage() {
         open={detailId !== null}
         onClose={() => setDetailId(null)}
         saleId={detailId}
+        onVoid={(id) => {
+          setDetailId(null);
+          setVoidId(id);
+        }}
+        onReturn={(id) => {
+          setDetailId(null);
+          setReturnId(id);
+        }}
       />
+
+      {voidId ? (
+        <VoidSaleModal
+          saleId={voidId}
+          onClose={() => setVoidId(null)}
+          onVoided={() => {
+            setVoidId(null);
+            sales.reload();
+          }}
+        />
+      ) : null}
+
+      {returnId ? (
+        <CreateSaleReturnModal
+          saleId={returnId}
+          onClose={() => setReturnId(null)}
+          onSaved={sales.reload}
+        />
+      ) : null}
     </div>
   );
 }

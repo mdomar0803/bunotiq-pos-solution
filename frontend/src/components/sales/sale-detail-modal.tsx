@@ -1,28 +1,49 @@
 "use client";
 
 /**
- * The sale's detail — the invoice as the customer gets it.
+ * The sale's detail — the invoice as the customer gets it, plus the
+ * sale's own status.
  *
  * **The figures are the server's.** The receipt payload comes from
  * `GET /sales/{id}/receipt`, which assembles it from the posted sale,
- * the business settings and the line snapshots. The client renders it
- * and never recomputes a total: a receipt that disagrees with the
- * ledger is a receipt the shop cannot defend.
+ * the business settings and the line snapshots. The sale itself comes
+ * from `GET /sales/{id}`, which carries the status axes and the
+ * customer the receipt prints. The client renders both and never
+ * recomputes a total: a receipt that disagrees with the ledger is a
+ * receipt the shop cannot defend.
  *
  * **A reprint is a reprint.** The receipt endpoint marks a second
  * printing as one, and this screen shows that mark. The shop has to be
  * able to tell the difference between a receipt a customer has and a
  * receipt somebody printed twice.
+ *
+ * **A posted sale is adjusted, never edited.** The void and the return
+ * are new documents against the sale; the dialog only raises them —
+ * the caller decides which dialog to open, so the two never stack
+ * over this one.
  */
 
 import { useState } from "react";
-import { Printer } from "lucide-react";
+import { Ban, Printer, RotateCcw } from "lucide-react";
 import { Modal } from "@/components/inventory/modal";
 import { ActionButton } from "@/components/ui/action-button";
 import { ResourceState } from "@/components/ui/resource-state";
+import { StatusBadge } from "@/components/inventory/status-badge";
+import { useSession } from "@/components/auth/session-provider";
 import { useMessages } from "@/components/i18n/message-provider";
 import { useResource } from "@/hooks/use-resource";
-import { getSaleReceipt, type SaleReceipt } from "@/lib/api/sales";
+import {
+  getSale,
+  getSaleReceipt,
+  type Sale,
+  type SaleReceipt,
+} from "@/lib/api/sales";
+import {
+  paymentStatusTones,
+  saleStatusTones,
+  type PaymentStatus,
+  type SaleStatus,
+} from "@/components/sales/sale-status";
 import {
   formatCurrency,
   formatDateTime,
@@ -37,6 +58,16 @@ type SaleDetailModalProps = {
   saleId: string | null;
   /** Called after the receipt is printed, so the list can reload. */
   onPrinted?: () => void;
+  /**
+   * Raise a void for the sale shown. The caller closes this dialog
+   * and opens the void dialog — the two never stack.
+   */
+  onVoid?: (saleId: string) => void;
+  /**
+   * Raise a return for the sale shown. The caller closes this dialog
+   * and opens the return dialog.
+   */
+  onReturn?: (saleId: string) => void;
 };
 
 export function SaleDetailModal({
@@ -44,12 +75,23 @@ export function SaleDetailModal({
   onClose,
   saleId,
   onPrinted,
+  onVoid,
+  onReturn,
 }: SaleDetailModalProps) {
   const { t, locale } = useMessages();
+  const { can } = useSession();
 
-  // The receipt is fetched when the dialog opens and the sale changes.
-  // It is **not** fetched when the dialog is closed: there is nothing
-  // to show, and the endpoint needs `sales.view` to answer.
+  // The sale and its receipt are fetched together when the dialog
+  // opens and the sale changes. Neither is fetched when the dialog is
+  // closed: there is nothing to show, and the endpoints need
+  // `sales.view` to answer.
+  const sale = useResource<Sale>(
+    () =>
+      saleId
+        ? getSale(saleId)
+        : Promise.reject(new Error("No sale is selected.")),
+    [saleId, open],
+  );
   const receipt = useResource<SaleReceipt>(
     () =>
       saleId
@@ -70,6 +112,26 @@ export function SaleDetailModal({
     }
   }
 
+  const saleData = sale.data;
+  const receiptData = receipt.data;
+  const hasData = saleData !== null && receiptData !== null;
+  const status = saleData?.status;
+
+  // Only a posted sale can be voided: a partly returned one has
+  // returns against it, and the server refuses those
+  // (`sale.not_voidable`). Only a posted or partly returned sale can
+  // take a return — the rest have nothing left to give back.
+  const voidable =
+    onVoid !== undefined &&
+    can("sales.void") &&
+    status === "posted" &&
+    saleData !== null;
+  const returnable =
+    onReturn !== undefined &&
+    can("sales.process_returns") &&
+    (status === "posted" || status === "partially_returned") &&
+    saleData !== null;
+
   return (
     <Modal
       open={open}
@@ -80,26 +142,68 @@ export function SaleDetailModal({
       cancelLabel={t("common.close")}
     >
       <ResourceState
-        loading={receipt.loading}
-        error={receipt.error}
-        empty={receipt.data === null}
-        hasRows={receipt.data !== null}
+        loading={sale.loading || receipt.loading}
+        error={sale.error ?? receipt.error}
+        empty={!hasData}
+        hasRows={hasData}
         emptyMessage={t("sales.detail.empty")}
-        onRetry={receipt.reload}
+        onRetry={() => {
+          sale.reload();
+          receipt.reload();
+        }}
       >
-        {receipt.data ? (
-          <ReceiptBody receipt={receipt.data} locale={locale} />
+        {saleData && receiptData ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge
+                tone={saleStatusTones[saleData.status as SaleStatus] ?? "neutral"}
+              >
+                {t(`sales.status.${saleData.status}`)}
+              </StatusBadge>
+              <StatusBadge
+                tone={
+                  paymentStatusTones[
+                    saleData.payment_status as PaymentStatus
+                  ] ?? "neutral"
+                }
+              >
+                {t(`sales.paymentStatus.${saleData.payment_status}`)}
+              </StatusBadge>
+            </div>
+
+            <ReceiptBody receipt={receiptData} locale={locale} />
+          </div>
         ) : null}
       </ResourceState>
 
-      <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-line-soft pt-4">
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-line-soft pt-4">
+        {returnable && saleData ? (
+          <ActionButton
+            variant="soft"
+            onClick={() => onReturn?.(saleData.id)}
+            disabled={printing}
+          >
+            <RotateCcw className="size-3.5" strokeWidth={1.9} />
+            {t("salesReturns.add")}
+          </ActionButton>
+        ) : null}
+        {voidable && saleData ? (
+          <ActionButton
+            variant="outline"
+            onClick={() => onVoid?.(saleData.id)}
+            disabled={printing}
+          >
+            <Ban className="size-3.5" strokeWidth={1.9} />
+            {t("sales.void.action")}
+          </ActionButton>
+        ) : null}
         <ActionButton variant="outline" onClick={onClose}>
           {t("common.close")}
         </ActionButton>
         <ActionButton
           variant="primary"
           onClick={print}
-          disabled={printing || receipt.data === null}
+          disabled={printing || !hasData}
         >
           <Printer className="size-3.5" strokeWidth={1.9} />
           {t("common.print")}
