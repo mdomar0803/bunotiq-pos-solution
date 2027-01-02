@@ -96,20 +96,14 @@ export function LoginForm() {
     setFormError(null);
 
     try {
-      const result = await login({
+      // The workspace is where a signed-in operator belongs, always.
+      // `must_change_password` rides in the session, so the workspace can
+      // remind them — but it does not hijack the sign-in's destination.
+      await login({
         identifier: email.trim(),
         password,
         totp_code: needsTwoFactor ? totpCode.trim() : null,
       });
-
-      // The owner — and any staff member — is sent to change their
-      // password when the account says it must be changed. Going to the
-      // workspace first would leave them working on a password they
-      // were told to replace.
-      if (result.must_change_password) {
-        router.push("/profile?changePassword=1");
-        return;
-      }
 
       router.push("/");
     } catch (error) {
