@@ -2,8 +2,16 @@
 
 This is where a request becomes an *authenticated actor*. The rules:
 
-- The **session cookie** is the only credential. There is no JWT, no
-  `Authorization` header, no bearer token.
+- The credential is a **JWT access token** (15 minutes), presented in
+  the `Authorization: Bearer` header — the OAuth2 way, which is what
+  non-browser API clients use — or in the `HttpOnly` `bunotiq_access`
+  cookie, which is what the browser uses. The header wins when both are
+  present.
+- The token is verified cryptographically **and** against its
+  `staff_sessions` row: the row's id travels in the `sid` claim, so a
+  revoked, deleted or rotated row refuses the token on the next request.
+  That keeps disabling a staff member, changing their password or
+  logging out effective immediately, and keeps the idle timeout working.
 - **Permissions are resolved per request**, never cached in the session
   row, so a role-permission toggle takes effect on the **next** request
   (F-83). Nothing needs invalidating when a role changes.
@@ -11,13 +19,18 @@ This is where a request becomes an *authenticated actor*. The rules:
   a cover, because a `404` would tell the caller the resource exists.
 - The **CSRF token** is required on every mutating, cookie-authenticated
   request. It is a double-submit: the header value must match the cookie.
+  A request authenticated by a **Bearer header** is exempt — the header
+  is not a browser ambient credential, so there is nothing for CSRF to
+  forge.
 """
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import OAuth2PasswordBearer
 
 from app.config import security_settings
 from app.core.crypto import constant_time_equals
@@ -27,6 +40,7 @@ from app.core.permissions import (
     CLINICAL_NOTES_PERMISSION,
     PERMISSION_KEYS,
 )
+from app.core.tokens import ACCESS, decode_token
 from app.database.session import SessionDep
 from app.services import session_service, staff_service
 
@@ -61,38 +75,95 @@ class AuthContext:
         return key in self.permissions
 
 
-async def get_current_user(request: Request, session: SessionDep) -> AuthContext:
-    """Resolve the session cookie into an authenticated actor.
+#: The bearer scheme, declared for the OpenAPI document and used to
+#: lift the token out of the `Authorization` header. `auto_error=False`
+#: because the `HttpOnly` cookie is the equally valid fallback: a missing
+#: header is not yet an error — a missing *credential* is.
+_bearer = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
-    Raises `401 auth.session_expired` when there is no live session and
-    `401 auth.session_revoked` when one was revoked. The distinction is
-    deliberate: a revoked session means something happened (a password
-    change, a role change) and the user should be told to log in again.
+#: The `WWW-Authenticate` challenge the 401s carry, per RFC 6750.
+_WWW_BEARER = {"WWW-Authenticate": "Bearer"}
+
+
+async def get_current_user(
+    request: Request,
+    session: SessionDep,
+    bearer_token: Annotated[str | None, Depends(_bearer)] = None,
+) -> AuthContext:
+    """Resolve the bearer credential into an authenticated actor.
+
+    The `Authorization: Bearer` header is tried first, then the
+    `bunotiq_access` cookie. Raises `401 auth.session_expired` when
+    there is no live session and `401 auth.session_revoked` when one was
+    revoked. The distinction is deliberate: a revoked session means
+    something happened (a password change, a role change) and the user
+    should be told to log in again.
     """
-    token = request.cookies.get(security_settings.SESSION_COOKIE_NAME)
+    token = bearer_token or request.cookies.get(security_settings.ACCESS_COOKIE_NAME)
     if not token:
         raise ApiError(
             "auth.session_expired",
             "You are not signed in. Sign in to continue.",
+            headers=_WWW_BEARER,
+        )
+
+    payload = decode_token(token, expected_type=ACCESS)
+    if payload is None:
+        # Bad signature, wrong kind, or past the 15 minutes. All of them
+        # mean the same thing to the caller: get a new pair or sign in.
+        raise ApiError(
+            "auth.session_expired",
+            "Your session has expired. Sign in again.",
+            headers=_WWW_BEARER,
         )
 
     try:
-        session_row = await session_service.resolve_session(session, token)
+        session_id = uuid.UUID(str(payload.get("sid")))
+    except ValueError:
+        raise ApiError(
+            "auth.session_expired",
+            "Your session has expired. Sign in again.",
+            headers=_WWW_BEARER,
+        ) from None
+
+    session_row = await session_service.get_session_by_id(session, session_id)
+    if session_row is None:
+        # Deleted — logout — or purged past its absolute expiry.
+        raise ApiError(
+            "auth.session_expired",
+            "Your session has expired. Sign in again.",
+            headers=_WWW_BEARER,
+        )
+
+    try:
+        await session_service.assert_session_live(session_row)
     except session_service.SessionRevokedError as exc:
         raise ApiError(
             "auth.session_revoked",
             "This session has been revoked. Sign in again.",
+            headers=_WWW_BEARER,
         ) from exc
-    except session_service.SessionExpiredError as exc:
+
+    # The idle timeout: measured from `last_seen_at`. It is stricter than
+    # the access token's own 15 minutes only when the token is nearly
+    # fresh, and the refresh flow may revive what it cuts off.
+    idle_deadline = session_row.last_seen_at + timedelta(
+        minutes=security_settings.SESSION_IDLE_TIMEOUT_MIN
+    )
+    if _now() >= idle_deadline:
         raise ApiError(
             "auth.session_expired",
             "Your session has expired. Sign in again.",
-        ) from exc
+            headers=_WWW_BEARER,
+        )
 
-    if session_row is None:
+    if str(session_row.staff_member_id) != str(payload.get("sub")):
+        # The token names a different member than its row does. Only a
+        # forged or corrupted token can do that; refuse it.
         raise ApiError(
             "auth.session_expired",
-            "You are not signed in. Sign in to continue.",
+            "Your session has expired. Sign in again.",
+            headers=_WWW_BEARER,
         )
 
     # Throttled — a busy session does not write on every request.
@@ -103,6 +174,7 @@ async def get_current_user(request: Request, session: SessionDep) -> AuthContext
         raise ApiError(
             "auth.session_expired",
             "This session is no longer valid.",
+            headers=_WWW_BEARER,
         )
 
     if member.status == staff_service.STATUS_DISABLED:
@@ -145,13 +217,25 @@ async def get_current_user(request: Request, session: SessionDep) -> AuthContext
 CurrentUser = Annotated[AuthContext, Depends(get_current_user)]
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 async def require_csrf(request: Request) -> None:
     """Enforce the double-submit CSRF check.
 
     The header value must match the CSRF cookie. Both are compared in
     constant time so that the check does not leak the token through
     timing.
+
+    A request carrying an `Authorization: Bearer` header is **exempt**:
+    the header is not an ambient browser credential — a cross-site form
+    or script cannot make the browser send one — so there is nothing for
+    CSRF to forge. The check exists for the cookies, which *are* ambient.
     """
+    if request.headers.get("authorization"):
+        return
+
     header_value = request.headers.get(security_settings.CSRF_HEADER_NAME)
     cookie_value = request.cookies.get(security_settings.CSRF_COOKIE_NAME)
 

@@ -154,11 +154,16 @@ backend/alembic/           migrations; env.py wired to Base.metadata
 ### Security
 
 - Passwords: **Argon2id**. Never bcrypt, MD5, SHA-1 or plaintext.
-- **Opaque server-side sessions** in PostgreSQL. Not self-signed JWTs. Store a
-  hash of the token, not the raw token.
+- **JWT access/refresh token pair over a server-side refresh store.**
+  The browser holds an access token (15 minutes) and a refresh token
+  (7 days), both `HttpOnly`. The refresh token is stored **hashed** in
+  `staff_sessions`, and both tokens carry the row's id — so revocation,
+  rotation and logout stay server-authoritative (DEC-41). Never store a
+  raw token.
 - Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax`. CSRF protection
   on cookie-authenticated writes — double-submit token plus `SameSite`.
-- Session id rotates on login **and** on privilege change. Sessions revoked
+- Session id rotates on login, on privilege change **and on every
+  refresh**. Sessions revoked
   when a staff member is disabled or their role changes.
 - No PHI in logs, URLs or client storage beyond the documented minimum.
 - Clinical notes, attachments and prescription images are **never cached in

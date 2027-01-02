@@ -332,6 +332,32 @@ truth that could drift from the server's and that nothing reads. The
 generator that used to write such a mirror, and the frontend file it
 wrote, have both been removed.
 
+### 2.0 The session model
+
+Sign-in issues a **JWT token pair** (DEC-41):
+
+| Token | Lifetime | Carried in | Purpose |
+|---|---|---|---|
+| Access | **15 minutes** | `Authorization: Bearer` header, or the `HttpOnly` `bunotiq_access` cookie | Authenticates every request |
+| Refresh | **7 days** | the `HttpOnly` `bunotiq_refresh` cookie (or the login/refresh body) | Obtains a fresh pair |
+
+The browser uses the cookies; a non-browser client reads the pair from
+the login or refresh body and signs with `Authorization: Bearer`. The
+header wins when both are present, and a Bearer-authenticated request is
+**exempt from the CSRF double-submit** — the header is not an ambient
+browser credential.
+
+The tokens are signed with `SECRET` (HS256), and both carry the
+`staff_sessions` row's id in `sid`. The refresh token is **also stored
+as a SHA-256 hash** in that row, and the row remains the truth: a row
+that is revoked (password change, role change, disabled), deleted
+(logout) or rotated is refused on the next request, access token or not.
+The idle timeout (30 minutes of inactivity) refuses access requests, but
+the refresh flow may revive the session. Refreshing **rotates** the
+session: the presented refresh token is spent, its row is marked
+`rotated`, and a fresh row and pair are issued. Every 401 the
+credentials fail carries `WWW-Authenticate: Bearer`.
+
 ### 2.0.1 The catalogue
 
 | Group | Keys |
@@ -433,35 +459,66 @@ source of truth; the old alias module has been removed.
     "role_keys": ["administrator"],
     "permissions": ["sales.create", "…"],
     "language": "en",
-    "session_expires_at": "2026-12-05T10:15:00Z"
+    "session_expires_at": "2026-12-05T10:15:00Z",
+    "access_token": "…",
+    "refresh_token": "…",
+    "token_type": "bearer",
+    "expires_in": 900
   }
 }
 ```
 
-The session token is set as an `HttpOnly` cookie, never in the body. The CSRF
-token is set in the readable `bunotiq_csrf` cookie and returned as
-`csrf_token` in the body, so a cross-origin frontend that cannot read the
-cookie can send it back in `X-CSRF-Token`. The session id **rotates on
-login**. A `login_attempts` row is written either way.
+The token pair is set as `HttpOnly` cookies (`bunotiq_access` for 15
+minutes, `bunotiq_refresh` for 7 days) **and** returned in the body, so a
+non-browser client can hold them and sign with `Authorization: Bearer`.
+The CSRF token is set in the readable `bunotiq_csrf` cookie and returned
+as `csrf_token`, so a cross-origin frontend that cannot read the cookie
+can send it back in `X-CSRF-Token`. The session id **rotates on login**.
+A `login_attempts` row is written either way.
 
 **Errors:** `auth.invalid_credentials` (identical for a wrong password and an
 unknown identifier), `auth.account_disabled`, `auth.account_inactive`,
 `auth.two_factor_required`, `auth.rate_limited`.
 
+### 2.1a `POST /api/v1/auth/refresh`
+
+**Permission:** none, but a valid refresh token is required ·
+**CSRF:** exempt · **Response `200`** — the same body as login, with a
+**fresh pair**.
+
+The presented refresh token — the `bunotiq_refresh` cookie, or a
+`refresh_token` body field for non-browser clients — is exchanged for a
+new pair, and it is **spent** in the exchange: its `staff_sessions` row
+is revoked as `rotated` and a fresh row is opened, so a refresh token
+cannot be used twice. A stolen refresh token therefore cannot outlive
+the legitimate client's next refresh.
+
+A refresh token whose row was revoked (password change, role change,
+disabled) or that is past its 7-day absolute expiry is refused. A merely
+**idle** session may be revived — coming back after lunch is what the
+refresh flow is for.
+
+**Errors:** `auth.session_expired`, `auth.session_revoked`,
+`auth.account_disabled`, `auth.account_inactive`.
+
 ### 2.2 `POST /api/v1/auth/logout`
 
 **Permission:** authenticated · **Response `204`**
 
-Deletes the `staff_sessions` row. Clearing the cookie is not logout.
+Deletes the `staff_sessions` row, which kills the refresh token outright
+and the access token on its next use, and clears both auth cookies.
+Clearing the cookies is not logout.
 
 ### 2.3 `GET /api/v1/auth/session`
 
 **Permission:** authenticated · **Response `200`** — the same body as login,
-including `csrf_token`. If the CSRF cookie was missing, the server sets a new
-one and returns the same value.
+including `csrf_token` but **without** the token pair. If the CSRF cookie
+was missing, the server sets a new one and returns the same value.
 
 Returns `401 auth.session_expired` when the session is gone, so the frontend
-can distinguish "signed out" from "network down".
+can distinguish "signed out" from "network down". The frontend answers
+that 401 by trying `/auth/refresh` first and only showing the sign-in
+screen when the refresh token is dead too.
 
 ### 2.4 `POST /api/v1/auth/password/forgot`
 
@@ -2772,7 +2829,7 @@ an audit row is for.
 configuration, so a setting that does not change the enforcement is a lie
 about the shop's rules.
 
-The nine figures are the **server's own**, read from the same
+The ten figures are the **server's own**, read from the same
 `security_settings` the password validator, the rate limiter and the
 session service enforce with:
 
@@ -2785,8 +2842,9 @@ session service enforce with:
 | `password_reset_ttl_minutes` | the password-reset service |
 | `login_max_attempts` | `rate_limit_service.is_locked_out` |
 | `login_lockout_minutes` | `rate_limit_service.is_locked_out` |
-| `session_idle_timeout_minutes` | `session_service.resolve_session` |
-| `session_absolute_timeout_minutes` | `session_service.resolve_session` |
+| `session_idle_timeout_minutes` | the auth dependency's idle check |
+| `session_absolute_timeout_minutes` | the refresh token's lifetime; every refresh opens a fresh session row |
+| `access_token_lifetime_minutes` | `core/tokens.create_token` |
 
 **The endpoint reports the policy the server applies.** The reported
 minimum length is the same constant `validate_password_strength` checks,

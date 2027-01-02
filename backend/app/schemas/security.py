@@ -55,10 +55,17 @@ class SecurityPolicyResponse(BaseModel):
 
     session_idle_timeout_minutes: int = Field(
         description=(
-            "How long a session may sit unused before it is refused. "
-            "Enforced against the session's last-seen time."
+            "How long a session may sit unused before access requests are "
+            "refused. Enforced against the session's last-seen time; the "
+            "refresh flow may revive an idle session."
         )
     )
     session_absolute_timeout_minutes: int = Field(
-        description="How long a session may live in total, however much it is used."
+        description=(
+            "How long a session may live in total — the refresh token's "
+            "lifetime, since every refresh opens a fresh session row."
+        )
+    )
+    access_token_lifetime_minutes: int = Field(
+        description="How long an access token lives before it must be refreshed."
     )

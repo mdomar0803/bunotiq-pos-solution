@@ -29,9 +29,11 @@ your password** the first time.
 > should sign in as themselves — the till records who rang up each sale,
 > and that record is what tells you what happened.
 
-You are signed out after **30 minutes** of not doing anything. You are
-signed out completely after **12 hours**, whether you have been busy or
-not. When you step away from the counter, sign out.
+You are signed out after **7 days**, whether you have been busy or not.
+If the till sits idle for a while, it quietly renews itself the next time
+you use it — you only see the sign-in screen again after a week away,
+after you sign out, or when someone has changed your password. When you
+step away from the counter, sign out.
 
 ### If you cannot sign in
 
@@ -485,8 +487,9 @@ security:
 
 - Each staff member signs in with their own account. Never share an account
   or leave a signed-in browser unattended.
-- Sign out when you step away from the counter. Sessions expire after 30
-  minutes idle and after 12 hours absolute.
+- Sign out when you step away from the counter. A signed-in browser stays
+  signed in for at most **7 days**; an idle till renews itself silently on
+  the next use.
 - If a terminal or browser is lost or suspected compromised, tell your
   manager immediately; disable the account or change the password, which
   revokes the active sessions.

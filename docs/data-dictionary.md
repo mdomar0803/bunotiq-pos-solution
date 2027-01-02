@@ -605,7 +605,8 @@ Join table granting permissions to roles.
 
 ---
 
-Opaque server-side sessions. The stored value is a **hash**, never the raw token.
+Server-side sessions behind a JWT token pair (DEC-41). The stored value is a
+**hash**, never the raw token.
 
 ### 4.6 `staff_sessions`
 
@@ -613,17 +614,17 @@ Opaque server-side sessions. The stored value is a **hash**, never the raw token
 
 | Column | Type | Null | Constraints | Values | Purpose |
 |---|---|---|---|---|---|
-| `id` | `UUID` | No | PK |  | Row identity |
+| `id` | `UUID` | No | PK |  | Row identity; both tokens of the pair carry it in `sid` |
 | `staff_member_id` | `UUID` | No | REFERENCES `staff_members`(`id`) · NOT NULL |  | Session owner |
-| `token_hash` | `VARCHAR(128)` | No | UNIQUE · NOT NULL · INDEXED |  | SHA-256 hash of the session token |
+| `token_hash` | `VARCHAR(128)` | No | UNIQUE · NOT NULL · INDEXED |  | SHA-256 hash of the session's **refresh token** |
 | `issued_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Issue time |
 | `last_seen_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Last activity. Drives the inactivity timeout |
-| `expires_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Absolute expiry |
+| `expires_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Absolute expiry — the refresh token's lifetime (7 days) |
 | `rotated_from_id` | `UUID` | Yes | REFERENCES `staff_sessions`(`id`) · NULLABLE |  | Previous session, for rotation lineage |
 | `ip_address` | `INET` | Yes | NULLABLE |  | Client IP. Personal data |
 | `user_agent` | `TEXT` | Yes | NULLABLE |  | Client user agent. Personal data |
 | `revoked_at` | `TIMESTAMPTZ` | Yes | NULLABLE |  | Revocation time. NULL = live session |
-| `revoked_reason` | `VARCHAR(80)` | Yes | NULLABLE |  | logout, role_change, password_change, disabled, admin_revoked |
+| `revoked_reason` | `VARCHAR(80)` | Yes | NULLABLE |  | logout, rotated, role_change, password_change, disabled, admin_revoked |
 | `created_at` | `TIMESTAMPTZ` | No | NOT NULL |  | Insert time |
 
 **Constraints:** CHECK (expires_at > issued_at).
@@ -636,7 +637,16 @@ Opaque server-side sessions. The stored value is a **hash**, never the raw token
 - → `rotated_from_id` references `staff_sessions`(`id`)
 - ← `staff_sessions`.`rotated_from_id` references this table
 
-**Notes:** The session id rotates on login and on privilege change. Inactivity timeout default 30 minutes (server-side, not a cookie lifetime). Logout deletes the row — clearing a cookie is not logout. Sessions are revoked when a member is disabled, their role changes or their password changes.
+**Notes:** Sign-in issues an access token (15 minutes) and a refresh token
+(7 days), both signed JWTs; the refresh token's hash lives in `token_hash`.
+Both tokens carry `sid`, so a revoked, deleted or rotated row refuses them
+on the next request. The session id rotates on login, on privilege change,
+and on every refresh — a refresh token is spent when it is exchanged, its
+row marked `rotated`. Inactivity timeout default 30 minutes (server-side,
+not a cookie lifetime; the refresh flow may revive an idle session).
+Logout deletes the row — clearing a cookie is not logout. Sessions are
+revoked when a member is disabled, their role changes or their password
+changes.
 
 ---
 

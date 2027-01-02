@@ -77,6 +77,7 @@ to implement it — it is an open question with a named owner and a deadline.
 | DEC-38 | How the notification inbox is addressed, and who may read it | **Decided** — the inbox is per person, and reading your own is not an administrative act | Phase 9 — **shipped** |
 | DEC-39 | How the bank accounts, the palette and the tenders are retired | **Decided** — a bank account is retired, not deleted; the palette is an override on the compiled one; a tender is switched off, never deleted | Phase 9 — **shipped** |
 | DEC-40 | What the low-stock filter counts, and what a request that cannot be honoured says | **Decided** — the stock totals are joined with an outer join and coalesced to zero, so a never-stocked medicine is judged; a field that cannot be honoured is refused, not dropped | Phase 9 — **shipped** |
+| DEC-41 | The session credential | **Decided** — a JWT pair (access 15 min, refresh 7 days, both `HttpOnly` cookies, also in the login/refresh bodies for Bearer clients) bound to the `staff_sessions` row, which stays the truth for revocation, rotation and idle | — |
 
 **Two decisions remain provisional.** DEC-2 and DEC-7's rate both require a fact
 only the pilot pharmacy can supply. Neither blocks the online-only
@@ -1914,6 +1915,66 @@ in the schema suggests it will be needed soon.
 
 ---
 
+### DEC-41 — The session is a JWT token pair bound to a server-side row
+
+| Field | Value |
+|---|---|
+| **Status** | **Decided** |
+| **Blocks** | Nothing — replaces the opaque-token model in place |
+
+**Decision.** Sign-in issues a **JWT pair**: an access token that lives
+**15 minutes** and a refresh token that lives **7 days**, both signed
+with `SECRET` (HS256) and both delivered in `HttpOnly` cookies. The pair
+is also returned in the login and refresh bodies so a non-browser client
+can sign with `Authorization: Bearer`; such a request is exempt from the
+CSRF double-submit, because the header is not an ambient browser
+credential.
+
+The **refresh token is stored server-side as a SHA-256 hash** in its
+`staff_sessions` row, and both tokens carry the row's id in a `sid`
+claim. Every access request verifies the signature *and* checks the row,
+so the guarantees the opaque model gave are kept in full:
+
+- revocation (disabled, role change, password change) and logout kill
+  both tokens on the next request — not after 15 minutes;
+- the idle timeout (30 minutes) is still enforced against
+  `last_seen_at`, with the refresh flow allowed to revive an idle
+  session;
+- rotation: every refresh **spends** the presented refresh token — its
+  row is marked `rotated` and a fresh row and pair are issued — so a
+  stolen refresh token cannot outlive the legitimate client's next
+  refresh.
+
+The pure-stateless alternative — access tokens checked by signature
+alone, no row lookup — was rejected: it would leave a disabled staff
+member or a stolen token up to 15 minutes of access on a system that
+handles PHI and money, and it would break the idle timeout.
+
+**Why the tokens are in the response body as well as the cookies.** The
+browser never needs them — its copies are `HttpOnly` — but the
+`Authorization: Bearer` header has to be obtainable by a non-browser
+client, and the login/refresh body is where OAuth2 puts them. The
+trade-off is that script on a compromised page could read them; against
+that, such script can already act with the ambient cookies, the access
+token dies in 15 minutes, and the refresh token dies with the row on
+any revocation or logout.
+
+**Why HS256 with `SECRET` rather than a key pair.** One process signs
+and verifies on the same machine (DEC-3: local FastAPI + PostgreSQL).
+Asymmetric keys buy nothing here and would add a second secret to
+protect. The signing key is derived from `SECRET`, so rotating the
+secret invalidates every outstanding token — the intended behaviour.
+
+**Blocks.** Nothing.
+
+**Revisit when.** A second terminal or a hosted deployment arrives
+(DEC-2, DEC-12): then the same-site assumption behind the cookies and
+the single-process assumption behind HS256 are both worth re-reading,
+and the multi-tab refresh race (two tabs refreshing from one cookie —
+the loser must sign in again) may deserve a shared-refresh design.
+
+---
+
 ## What this file does not decide
 
 Some open items remain in `docs/database-planning.md` §7. They are **not**
@@ -1950,3 +2011,4 @@ that takes the approval permission.
 | 8 December 2026 | DEC-39 added, settled while Phase 9 closed the last three gaps — the bank account, the appearance palette and the tender switch. A **bank account is soft-deleted**, because the bank details appear on an invoice and an invoice is paper that has already been handed to a customer; the row survives so the shop can still answer "which account did we print on that invoice?", and the **account number is a string**, because a leading zero dropped by an integer round-trip is an account that no longer exists. The number is in the response — the owner needs to read it back against the bank's paper — but **out of the audit row** and redacted from the logs. The **palette is an override**, not the palette: the design system's colours stay compiled into `globals.css`, because the build must not depend on a database to be legible, and what the server holds is the shop's difference from them; the token set is **closed** and a value must be a hex colour, so a broken screen cannot be stored. A **tender is switched off, never deleted**, because `sale_payments.payment_method_id` points at it and the receipt names it — the same hazard as DEC-35's tax rule — and the **last active tender cannot be switched off**, so the shop cannot lock itself out of its own till. The **read and the write are different rights**: the till reads the tenders on `sales.access`, the owner changes them on `settings.payment_settings`. |
 | 9 December 2026 | **Wave 8 closed the loop, and DEC-33's own remedy was retired with it.** With all eleven gaps closed, the `UnavailablePanel` and its `common.notAvailableInThisBuild` message were **deleted** from the frontend and from both locales — a panel that says "not available in this build" on a screen that **is** available is a lie in the opposite direction, and a message that outlives its condition is a message that is always wrong. DEC-33 was not revisited; it was **obeyed**: every gap panel was replaced by a real screen that reads the server's answer, and what remained was a rule for the *next* gap rather than a description of the last one. The section the rule lives in — `docs/api-contracts.md` §19 — survives as the **gap register**, now a table of what each area serves and which wave closed it, so a future gap has somewhere to be recorded and a reader of the past can see how each one was answered. |
 | 9 December 2026 | **DEC-40 added, settled by the Wave 8 live probe.** The probe found two real defects that the contract could not have: the `stock_status=low` filter and the dashboard's low-stock count both **omitted** any medicine that had never been stocked, because the join to the stock totals was inner and a medicine with no stock row had no row to join to — the shop's most urgent alert named the fewest medicines. The join is now an **outer** join with the figures coalesced to zero, and the filter and the count read **one** definition, so the list and the number beside it cannot disagree. And `PATCH /api/v1/tax-rules/{id}` **silently dropped** a `code` the client had sent, answering `200 OK` while the immutable code stayed as it was — a success that quietly declines to do what was asked. The request schemas now **forbid unknown fields**, so the same request is refused with `422` and the client learns the truth. Both fixes were verified, and the rule behind the second is DEC-33 seen from the other side: **the server's answer must be the answer.** |
+| 2 January 2027 | **DEC-41 added — the session credential became a JWT token pair.** Sign-in issues an access token (15 minutes) and a refresh token (7 days), both signed with `SECRET` (HS256) and both in `HttpOnly` cookies; the pair is also in the login and refresh bodies so a non-browser client can sign with `Authorization: Bearer`, and a Bearer request is exempt from the CSRF double-submit. The guarantees the opaque-token model gave are kept by binding both tokens to their `staff_sessions` row — the refresh token's hash lives in the row, both tokens carry the row's id, and every access request checks the row — so revocation, logout and the idle timeout stay immediate, and every refresh **spends** the presented refresh token by rotating its row. The frontend answers an expired access token by silently refreshing and replaying the request once, so an idle half-hour no longer costs a sign-in. |

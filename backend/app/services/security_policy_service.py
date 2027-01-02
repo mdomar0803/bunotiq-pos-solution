@@ -13,7 +13,7 @@ same values they do:
 |---|---|---|
 | The password's strength | `app/core/passwords.py` | `PASSWORD_*` |
 | The failed-sign-in backoff | `app/services/rate_limit_service.py` | `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCKOUT_MINUTES` |
-| The session's lifetimes | `app/services/session_service.py` | `SESSION_IDLE_TIMEOUT_MIN`, `SESSION_ABSOLUTE_TIMEOUT_MIN` |
+| The session's lifetimes | `app/services/session_service.py`, `app/core/tokens.py` | `SESSION_IDLE_TIMEOUT_MIN`, `REFRESH_TOKEN_MIN`, `ACCESS_TOKEN_MIN` |
 
 **There is no write.** The policy is the server's, and a setting that
 does not change the enforcement is a lie about what the shop's rules
@@ -41,7 +41,9 @@ def security_policy_payload() -> dict[str, Any]:
         "login_max_attempts": security_settings.LOGIN_MAX_ATTEMPTS,
         "login_lockout_minutes": security_settings.LOGIN_LOCKOUT_MINUTES,
         "session_idle_timeout_minutes": security_settings.SESSION_IDLE_TIMEOUT_MIN,
-        "session_absolute_timeout_minutes": (
-            security_settings.SESSION_ABSOLUTE_TIMEOUT_MIN
-        ),
+        # The session row's absolute lifetime is the refresh token's: a
+        # pair issued today is dead in 7 days however busy the member has
+        # been, because every refresh opens a fresh row.
+        "session_absolute_timeout_minutes": security_settings.REFRESH_TOKEN_MIN,
+        "access_token_lifetime_minutes": security_settings.ACCESS_TOKEN_MIN,
     }

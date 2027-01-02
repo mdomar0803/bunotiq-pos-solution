@@ -71,7 +71,9 @@ DATABASE_HOST=127.0.0.1
 DATABASE_PORT=5432
 DATABASE_NAME=bunotiq_pos
 
-# Required. Guards the opaque server-side session store. Never commit this.
+# Required. Signs the session token pair and guards the server-side
+# refresh store. At least 32 characters. Changing it signs everybody out.
+# Never commit this.
 SECRET=replace-with-a-long-random-secret
 
 # Required for backups. Deliberately different from SECRET.

@@ -207,6 +207,7 @@ class ApiError(Exception):
         status_code: int | None = None,
         params: dict[str, Any] | None = None,
         details: list[ErrorDetail] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         if code not in ERROR_CODES:
             raise ValueError(
@@ -219,6 +220,9 @@ class ApiError(Exception):
         self.status_code = status_code if status_code is not None else ERROR_CODES[code]
         self.params = params or {}
         self.details = details or []
+        # Response headers for the error — `WWW-Authenticate: Bearer` on
+        # the 401s the bearer credentials fail, most notably.
+        self.headers = headers
 
     def to_response(self) -> ErrorResponse:
         """The response body for this error."""

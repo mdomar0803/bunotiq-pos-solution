@@ -34,6 +34,7 @@ from app.models.security_events import SecurityEvent
 SECURITY_EVENT_LOGIN_SUCCESS = "login_success"
 SECURITY_EVENT_LOGIN_FAILED = "login_failed"
 SECURITY_EVENT_LOGOUT = "logout"
+SECURITY_EVENT_SESSION_REFRESHED = "session_refreshed"
 SECURITY_EVENT_SESSION_REVOKED = "session_revoked"
 SECURITY_EVENT_PASSWORD_CHANGED = "password_changed"  # noqa: S105 — an event name, not a password
 SECURITY_EVENT_PASSWORD_RESET = "password_reset"  # noqa: S105 — an event name, not a password

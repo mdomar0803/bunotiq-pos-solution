@@ -79,6 +79,15 @@
   - Wave 6: notifications and preferences.
   - Wave 7: bank accounts, appearance palette and the tender switch.
   - Wave 8: documentation and cleanup.
+- [x] 12. Session credential: JWT token pair (DEC-41) — access 15 min,
+  refresh 7 days, both `HttpOnly` cookies; `Authorization: Bearer`
+  accepted for non-browser clients; the refresh token stored hashed and
+  bound to its `staff_sessions` row, so revocation, rotation and logout
+  stay server-authoritative; the frontend silently refreshes and replays
+  on an expired access token
+  - `backend/app/core/tokens.py` mints and verifies the pair.
+  - `POST /auth/refresh` rotates the session; `auth_service.rotate_refresh_token`.
+  - `frontend/src/lib/api/client.ts` refreshes once on 401 and retries.
 
 ## Frontend To-Do List
 

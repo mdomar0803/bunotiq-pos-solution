@@ -8,8 +8,10 @@ The rules that matter here:
 - **The attempt row is committed before the error is raised.** If the
   transaction rolled back with the error, the failure count would never
   grow and the lockout would never engage.
-- **The session token never appears in a response body.** It goes into an
-  `HttpOnly` cookie and nowhere else.
+- **The token pair is short and bound to its session row.** The access
+  token lives 15 minutes, the refresh token 7 days, and both carry the
+  `staff_sessions` row's id — a revoked, deleted or rotated row kills
+  both on the next use (DEC-41).
 - **The lockout is a backoff, not a permanent lockout.** A local install
   with no mail server must not be lockable by someone guessing a password.
 """
@@ -28,6 +30,7 @@ from app.core.passwords import (
     validate_password_strength,
     verify_password,
 )
+from app.core.tokens import ACCESS, REFRESH, create_token, decode_token
 from app.models.staff_members import StaffMember
 from app.models.staff_password_resets import StaffPasswordReset
 from app.models.staff_sessions import StaffSession
@@ -59,6 +62,47 @@ async def _commit(session: AsyncSession) -> None:
     await session.commit()
 
 
+async def _issue_pair(
+    session: AsyncSession,
+    *,
+    member: StaffMember,
+    ip_address: str | None,
+    user_agent: str | None,
+    rotated_from_id: uuid.UUID | None = None,
+) -> tuple[StaffSession, str, str]:
+    """Open a session row and mint the access/refresh pair for it.
+
+    The row's id is drawn first, so both tokens can carry it in `sid`
+    from the moment they are signed. The refresh token's SHA-256 hash is
+    what the row stores. Returns the row, the raw access token and the
+    raw refresh token.
+    """
+    session_id = uuid.uuid4()
+    refresh_token = create_token(
+        staff_member_id=str(member.id),
+        session_id=str(session_id),
+        token_type=REFRESH,
+        lifetime_min=security_settings.REFRESH_TOKEN_MIN,
+    )
+    access_token = create_token(
+        staff_member_id=str(member.id),
+        session_id=str(session_id),
+        token_type=ACCESS,
+        lifetime_min=security_settings.ACCESS_TOKEN_MIN,
+    )
+
+    row = await session_service.create_session(
+        session,
+        staff_member_id=member.id,
+        session_id=session_id,
+        refresh_token_hash=hash_secret(refresh_token),
+        ip_address=ip_address,
+        user_agent=user_agent,
+        rotated_from_id=rotated_from_id,
+    )
+    return row, access_token, refresh_token
+
+
 async def authenticate(
     session: AsyncSession,
     *,
@@ -67,11 +111,12 @@ async def authenticate(
     totp_code: str | None = None,
     ip_address: str | None = None,
     user_agent: str | None = None,
-) -> tuple[StaffMember, StaffSession, str]:
-    """Authenticate a member and open a session.
+) -> tuple[StaffMember, StaffSession, str, str]:
+    """Authenticate a member and issue their token pair.
 
-    Returns the member, the session row and the **raw** session token. The
-    raw token goes into the `HttpOnly` cookie and is never logged.
+    Returns the member, the session row, the **raw** access token and
+    the **raw** refresh token. Both go into `HttpOnly` cookies (and the
+    login body, for non-browser clients) and are never logged.
 
     Raises `auth.invalid_credentials` for a wrong password *and* for an
     unknown identifier, with the same message, so the endpoint cannot be
@@ -185,9 +230,9 @@ async def authenticate(
                 "The two-factor code is not valid.",
             )
 
-    session_row, raw_token = await session_service.create_session(
+    session_row, access_token, refresh_token = await _issue_pair(
         session,
-        staff_member_id=member.id,
+        member=member,
         ip_address=ip_address,
         user_agent=user_agent,
     )
@@ -204,7 +249,89 @@ async def authenticate(
         user_agent=user_agent,
     )
 
-    return member, session_row, raw_token
+    return member, session_row, access_token, refresh_token
+
+
+async def rotate_refresh_token(
+    session: AsyncSession,
+    *,
+    refresh_token: str,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+) -> tuple[StaffMember, StaffSession, str, str]:
+    """Exchange a refresh token for a fresh pair.
+
+    The presented token must decode as a refresh token, hash to the
+    `staff_sessions` row its `sid` names, and the row must be neither
+    revoked nor past its absolute expiry. An **idle** row may be
+    revived — coming back after lunch is what the refresh flow is for.
+
+    Rotation is the point: the old row is marked revoked (`rotated`) and
+    a fresh row is opened for the new pair, so a refresh token cannot be
+    exchanged twice. Returns the member, the new row and the two new
+    raw tokens.
+    """
+    payload = decode_token(refresh_token, expected_type=REFRESH)
+    if payload is None:
+        raise ApiError(
+            "auth.session_expired",
+            "The refresh token is not valid or has expired.",
+        )
+
+    row = await session_service.find_session_by_refresh_hash(
+        session, hash_secret(refresh_token)
+    )
+    if row is None:
+        raise ApiError(
+            "auth.session_expired",
+            "The refresh token is not valid or has expired.",
+        )
+
+    try:
+        await session_service.assert_session_live(row)
+    except session_service.SessionRevokedError as exc:
+        raise ApiError(
+            "auth.session_revoked",
+            "This session has been revoked. Sign in again.",
+        ) from exc
+    except session_service.SessionExpiredError as exc:
+        raise ApiError(
+            "auth.session_expired",
+            "Your session has expired. Sign in again.",
+        ) from exc
+
+    if payload.get("sid") != str(row.id) or payload.get("sub") != str(row.staff_member_id):
+        raise ApiError(
+            "auth.session_expired",
+            "The refresh token is not valid or has expired.",
+        )
+
+    member = await staff_service.get_staff_member(session, row.staff_member_id)
+    if member is None:
+        raise ApiError("auth.session_expired", "The session is no longer valid.")
+    if member.status == staff_service.STATUS_DISABLED:
+        raise ApiError(
+            "auth.account_disabled",
+            "This account is disabled. Contact the owner.",
+        )
+    if member.status == staff_service.STATUS_INACTIVE:
+        raise ApiError(
+            "auth.account_inactive",
+            "This account is inactive. Contact the owner.",
+        )
+
+    new_row, access_token, new_refresh_token = await _issue_pair(
+        session,
+        member=member,
+        ip_address=ip_address,
+        user_agent=user_agent,
+        rotated_from_id=row.id,
+    )
+    await session_service.revoke_session(
+        session, row, session_service.REVOKED_ROTATED
+    )
+
+    return member, new_row, access_token, new_refresh_token
 
 
 async def change_own_password(

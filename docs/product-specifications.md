@@ -97,7 +97,8 @@ uses `useResource` / `useAction` and local component state instead.
 ### Backend — extend the existing skeleton
 
 FastAPI · SQLAlchemy 2.x async · Alembic · asyncpg · Pydantic v2 ·
-pydantic-settings · Argon2id · server-side opaque sessions · PostgreSQL 16+.
+pydantic-settings · Argon2id · JWT access/refresh pair over a server-side
+refresh store · PostgreSQL 16+.
 Ruff and mypy are declared in `requirements.txt`.
 
 ### Database
@@ -698,15 +699,27 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
 - Staff login with email or configured username plus password.
 - Passwords hashed with **Argon2id** (`argon2-cffi`). Never bcrypt, MD5,
   SHA-1 or plaintext.
-- **Opaque server-side sessions** in PostgreSQL — not self-signed JWTs. The
-  stored token is a **hash**, not the raw token.
+- **JWT token pair** (DEC-41): an **access token** that lives **15
+  minutes** and a **refresh token** that lives **7 days**, both signed
+  with `SECRET` (HS256) and both delivered in `HttpOnly` cookies. The
+  pair is also returned in the login and refresh bodies so a non-browser
+  client can sign with `Authorization: Bearer`; a Bearer request is
+  exempt from the CSRF double-submit.
+- The **refresh token is stored server-side as a SHA-256 hash** in its
+  `staff_sessions` row, and the row is the truth: both tokens carry the
+  row's id, so revocation, logout and rotation take effect on the next
+  request even though the access token's signature is still valid. The
+  row is never a raw token.
 - Cookies: `HttpOnly`, `Secure` under HTTPS, `SameSite=Lax` by default. A
   cross-site deployment (frontend and API on different registrable domains)
   uses `SameSite=None; Secure`; the CSRF token then travels in the login and
   session response bodies because the frontend cannot read the API's cookie.
-- Session id rotates on login **and** on privilege change.
+- Session id rotates on login, on privilege change, **and on every
+  refresh** — a refresh token is spent when it is exchanged.
 - Inactivity timeout and absolute expiry, enforced server-side. Default
-  inactivity timeout **30 minutes**. The live figures are **read** by
+  inactivity timeout **30 minutes** (access is refused; the refresh flow
+  may revive the session). The absolute lifetime is the refresh token's
+  **7 days**. The live figures are **read** by
   `GET /api/v1/settings/security`.
 - Login rate-limited to **5 attempts** by default. The lockout policy **must
   not** permanently lock the owner out of a local installation.
@@ -722,11 +735,13 @@ Two locales: **`en`** (default) and **`bn`** (Bangla). Both LTR.
   would be a lie about the shop's rules (DEC-36).
 - Owner-controlled password reset. Reset link TTL **30 minutes**.
 
-> **Resolved in Phase 1/2.** `backend/app/config.py` holds opaque
-> server-side session settings. `SECRET` is a `SecretStr` with no default, so
-> a missing secret is a startup error rather than a silent fallback.
-> `backend/.env` is gitignored and must never be committed. The session store
-> and login flow are implemented in `staff_sessions` and the auth router.
+> **Resolved in Phase 1/2; the token model re-decided as DEC-41.**
+> `backend/app/config.py` holds the session settings. `SECRET` is a
+> `SecretStr` with no default, so a missing secret is a startup error
+> rather than a silent fallback, and it signs the token pair. Changing it
+> invalidates every outstanding token.
+> `backend/.env` is gitignored and must never be committed. The refresh
+> store and login flow live in `staff_sessions` and the auth router.
 
 ### Authorization
 
@@ -1506,7 +1521,7 @@ green, and a backup has been restored from scratch on a clean machine.
 | `frontend/src/app/globals.css` | Design tokens, fonts, radius |
 | `frontend/next.config.ts` | CSP and security headers |
 | `backend/app/main.py` | App factory, CORS, media mount |
-| `backend/app/config.py` | Settings, database URL, opaque session settings |
+| `backend/app/config.py` | Settings, database URL, session and token settings |
 | `backend/app/database/session.py` | Async engine, `SessionDep` |
 | `backend/alembic/env.py` | Migration wiring to `Base.metadata` |
 | `backend/app/services/stock_write_service.py` | The one writer for the three stock writes (DEC-37) |

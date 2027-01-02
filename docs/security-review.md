@@ -4,9 +4,27 @@
 integrity, backup and restore drill, and the online-only permission and
 session model.
 
-**Date:** 7 December 2026 · **Updated:** 31 December 2026
+**Date:** 7 December 2026 · **Updated:** 31 December 2026 · **Addendum:** 2 January 2027
 **Reviewer:** Phase 8 implementation
 **Verdict:** **PASS** for the current online-only scope.
+
+> **Addendum, 2 January 2027 — the session credential changed (DEC-41).**
+> The opaque random session token was replaced by a JWT token pair
+> (access 15 minutes, refresh 7 days), signed with `SECRET` (HS256) and
+> delivered in `HttpOnly` cookies; the pair is also in the login/refresh
+> bodies for non-browser clients, which authenticate with
+> `Authorization: Bearer` and are exempt from the CSRF double-submit.
+> Every rule this review checked still holds: the refresh token is stored
+> **hashed** in `staff_sessions` (`token_hash`); both tokens carry the
+> row's id and are checked against the row on **every** request, so
+> revocation, logout and the idle timeout stay immediate rather than
+> waiting out the access window; every refresh **rotates** the session
+> (the presented token is spent, its row marked `rotated`); login, logout,
+> password change and role change still write their audit rows; the CSRF
+> double-submit and the Origin check remain on every cookie-authenticated
+> write. New for review on the next pass: the tokens now appear in the
+> login and refresh response bodies (DEC-41 records the accepted
+> trade-off), and `POST /auth/refresh` is CSRF-exempt by design.
 
 ---
 

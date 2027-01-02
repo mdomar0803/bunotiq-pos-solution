@@ -3,9 +3,10 @@
 /**
  * The signed-in staff member.
  *
- * The session is an opaque server-side token in an `HttpOnly` cookie.
- * This provider asks the server who the caller is, once, and holds the
- * answer for the tree below it.
+ * The session is a JWT token pair — an access token (15 minutes) and a
+ * refresh token (7 days) — in `HttpOnly` cookies the API client renews
+ * automatically. This provider asks the server who the caller is, once,
+ * and holds the answer for the tree below it.
  *
  * **The provider is a convenience, not a control.** Everything it holds
  * — the permissions, the roles, the staff member's name — comes from

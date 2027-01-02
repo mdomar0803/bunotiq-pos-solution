@@ -54,21 +54,13 @@ def mint_token(num_bytes: int = _TOKEN_BYTES) -> str:
     return secrets.token_urlsafe(num_bytes)
 
 
-def hash_token(token: str) -> str:
-    """The SHA-256 hex digest of a token.
-
-    This is what lands in `staff_sessions.token_hash` and
-    `staff_password_resets.token_hash`. It is a plain digest, not a
-    password hash: the input is 256 bits of entropy, so there is nothing to
-    brute-force, and the lookup must be a plain index scan.
-    """
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
 def hash_secret(value: str) -> str:
     """The SHA-256 hex digest of a session or reset token.
 
-    Same reasoning as `hash_token` — high-entropy input, compared by hash.
+    High-entropy input, compared by hash — there is nothing to
+    brute-force, and the lookup must be a plain index scan. This is what
+    lands in `staff_sessions.token_hash` (the refresh token) and
+    `staff_password_resets.token_hash`.
     """
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 

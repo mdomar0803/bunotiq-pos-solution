@@ -44,8 +44,9 @@ A **generation** is a sealed archive containing:
 - the attachment bytes under `ATTACHMENT_ROOT`.
 
 It is encrypted with `BACKUP_ENCRYPTION_KEY` before touching disk. The key is
-deliberately **not** `SECRET`: `SECRET` guards sessions and can be rotated,
-while the backup key must outlive the shop.
+deliberately **not** `SECRET`: `SECRET` signs the session tokens and can be
+rotated — rotating it signs every staff member out at once — while the
+backup key must outlive the shop.
 
 ### 2.2 Taking one by hand
 

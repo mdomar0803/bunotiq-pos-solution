@@ -1,8 +1,14 @@
 /**
  * The API client.
  *
- * Every request carries the session cookie. Mutating requests also carry
- * the double-submit CSRF token.
+ * Every request carries the auth cookies: the access token (15 minutes)
+ * and the refresh token (7 days), both `HttpOnly`. Mutating requests
+ * also carry the double-submit CSRF token.
+ *
+ * When an access token has expired but the refresh token is still good,
+ * the client silently exchanges it at `POST /auth/refresh` and replays
+ * the request once — the operator should never see a sign-in screen
+ * because they left the till alone for half an hour.
  *
  * The browser always calls `/api/v1` on its own origin. Next.js proxies that
  * path to the API host when one is configured, so the session cookie stays
@@ -142,6 +148,47 @@ async function refreshCsrfToken(): Promise<boolean> {
 }
 
 /**
+ * Exchange the refresh cookie for a fresh token pair.
+ *
+ * The refresh token is `HttpOnly`, so there is nothing to read here —
+ * the browser simply sends the cookie, and the server answers by
+ * setting fresh cookies. `true` means a new pair is in place and the
+ * failed request is worth replaying.
+ *
+ * Concurrent callers share one in-flight refresh: several requests
+ * failing with an expired access token at the same moment must not
+ * rotate the session several times, because rotation spends the
+ * refresh token — the second rotation would fail and cost a sign-in.
+ */
+let refreshInFlight: Promise<boolean> | null = null;
+
+function refreshAuthSession(): Promise<boolean> {
+  refreshInFlight ??= (async () => {
+    try {
+      const response = await fetch(buildUrl("/auth/refresh"), {
+        method: "POST",
+        credentials: "include",
+        headers: baseHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({}),
+      });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
+}
+
+/** The paths whose own 401 must never trigger a refresh. */
+const REFRESH_EXEMPT_PATHS = new Set([
+  "/auth/login",
+  "/auth/refresh",
+  "/auth/logout",
+]);
+
+/**
  * One request, answered with the raw `Response`.
  *
  * The body is **not** read here: some endpoints answer with something
@@ -155,6 +202,7 @@ async function fetchResponse(
     query?: Record<string, string | number | boolean | undefined>;
   } = {},
   retried = false,
+  refreshed = false,
 ): Promise<Response> {
   const { query, ...rest } = init;
   const url = buildUrl(path, query);
@@ -180,12 +228,23 @@ async function fetchResponse(
     const error = (body as { error?: Record<string, unknown> } | null)?.error;
 
     if (
+      !refreshed &&
+      response.status === 401 &&
+      !REFRESH_EXEMPT_PATHS.has(path) &&
+      (error?.code === "auth.session_expired" ||
+        error?.code === "auth.session_revoked") &&
+      (await refreshAuthSession())
+    ) {
+      return fetchResponse(path, init, retried, true);
+    }
+
+    if (
       !retried &&
       response.status === 403 &&
       error?.code === "auth.csrf_failed" &&
       (await refreshCsrfToken())
     ) {
-      return fetchResponse(path, init, true);
+      return fetchResponse(path, init, true, refreshed);
     }
 
     throw new ApiError(

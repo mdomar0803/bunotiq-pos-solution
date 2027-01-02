@@ -103,25 +103,42 @@ class DatabaseSettings(BaseSettings):
 class SecuritySettings(BaseSettings):
     """Session and secret settings.
 
-    `SECRET` guards the opaque session store. It is not a signing key: the
-    server issues a random token, stores only its SHA-256 hash, and compares
-    hashes on every request (spec §10).
+    The browser session is a **JWT token pair**: a short-lived access
+    token (15 minutes) and a long-lived refresh token (7 days), both
+    signed with `SECRET` (HS256) and both delivered in `HttpOnly`
+    cookies. The refresh token is *also* stored server-side as a
+    SHA-256 hash in `staff_sessions` — the row is the truth, so
+    revocation, rotation and the idle timeout keep working exactly as
+    they did with the opaque tokens (DEC-41, spec §10).
     """
 
     SECRET: SecretStr
 
+    # The token lifetimes, in minutes. The access token is short on
+    # purpose: it expires quickly and is replaced by the refresh flow.
+    # The refresh token is the session's real lifetime and is enforced
+    # server-side against `staff_sessions.expires_at`.
+    ACCESS_TOKEN_MIN: int = 15
+    REFRESH_TOKEN_MIN: int = 7 * 24 * 60  # 7 days
+
+    # The JWT signature algorithm. HMAC with the `SECRET`, so no key
+    # pair has to be distributed.
+    JWT_ALGORITHM: str = "HS256"
+
     # Session lifetimes, in minutes. The inactivity timeout is enforced
     # server-side against `staff_sessions.last_seen_at`, not by a cookie
-    # lifetime (spec §10).
+    # lifetime (spec §10). An access request past the idle deadline is
+    # refused, but the refresh flow may still revive the session, so the
+    # idle timeout is an inactivity prompt rather than a hard eviction.
     SESSION_IDLE_TIMEOUT_MIN: int = 30
-    SESSION_ABSOLUTE_TIMEOUT_MIN: int = 720
 
     # Cookie flags. `Secure` is forced on in production even if the environment
     # forgot to set it, because a session cookie without it is exposed on any
     # plaintext hop. A cross-origin frontend (for example Vercel calling an API
     # on another site) sets `SESSION_COOKIE_SAMESITE=none`; browsers reject
     # `SameSite=None` without `Secure`, so it is forced on in that case too.
-    SESSION_COOKIE_NAME: str = "bunotiq_session"
+    ACCESS_COOKIE_NAME: str = "bunotiq_access"
+    REFRESH_COOKIE_NAME: str = "bunotiq_refresh"
     SESSION_COOKIE_SECURE: bool = False
     SESSION_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
 

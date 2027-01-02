@@ -165,7 +165,7 @@ marked ▲ and each is justified in its own section.
 | 11 | Access | `permissions` | The canonical permission catalogue | → `role_permissions` |
 | 12 | Access | `staff_roles` | Staff-to-role assignment | `staff_members` ↔ `roles` |
 | 13 | Access | `role_permissions` | Role-to-permission grant | `roles` ↔ `permissions` |
-| 14 | Access | `staff_sessions` | Opaque server-side sessions | → `staff_members` |
+| 14 | Access | `staff_sessions` | Server-side sessions behind a JWT token pair | → `staff_members` |
 | 15 | Access | `login_attempts` | Every login attempt, outcome, IP | → `staff_members` |
 | 16 | Access | `staff_2fa` | TOTP enrolment secrets | → `staff_members` |
 | 17 | Catalogue | `categories` | Medicine categories | — |
@@ -617,29 +617,33 @@ Join table granting permissions to roles.
 
 #### 3.2.6 `staff_sessions`
 
-Opaque server-side sessions. The stored value is a **hash**, never the raw
-token.
+Server-side sessions behind a JWT token pair (DEC-41). The stored value is a
+**hash**, never the raw token.
 
 | Column | Type | Attributes | Purpose |
 |---|---|---|---|
-| `id` | `UUID` | PK | Row identity |
+| `id` | `UUID` | PK | Row identity; both tokens carry it in `sid` |
 | `staff_member_id` | `UUID` | NN, FK → `staff_members.id` | Session owner |
-| `token_hash` | `VARCHAR(128)` | NN, UQ, IDX | SHA-256 hash of the session token |
+| `token_hash` | `VARCHAR(128)` | NN, UQ, IDX | SHA-256 hash of the session's **refresh token** |
 | `issued_at` | `TIMESTAMPTZ` | NN | Issue time |
 | `last_seen_at` | `TIMESTAMPTZ` | NN | Last activity. Drives the inactivity timeout |
-| `expires_at` | `TIMESTAMPTZ` | NN | Absolute expiry |
+| `expires_at` | `TIMESTAMPTZ` | NN | Absolute expiry — the refresh token's lifetime (7 days) |
 | `rotated_from_id` | `UUID` | NULL, FK → `staff_sessions.id` | Previous session, for rotation lineage |
 | `ip_address` | `INET` | NULL | Client IP. Personal data |
 | `user_agent` | `TEXT` | NULL | Client user agent. Personal data |
 | `revoked_at` | `TIMESTAMPTZ` | NULL | Revocation time. NULL = live session |
-| `revoked_reason` | `VARCHAR(80)` | NULL | `logout`, `role_change`, `password_change`, `disabled`, `admin_revoked` |
+| `revoked_reason` | `VARCHAR(80)` | NULL | `logout`, `rotated`, `role_change`, `password_change`, `disabled`, `admin_revoked` |
 | `created_at` | `TIMESTAMPTZ` | NN | Insert time |
 
 **Constraints:** `CHECK (expires_at > issued_at)`.
 **Indexes:** `UQ (token_hash)`; `IDX (staff_member_id)`; `IDX (expires_at)` for the cleanup worker.
-**Notes:** The session id **rotates on login and on privilege change**. Inactivity
-timeout default 30 minutes (server-side, not a cookie lifetime). Logout deletes
-the row — clearing a cookie is not logout.
+**Notes:** Sign-in issues an access token (15 minutes) and a refresh token
+(7 days); the refresh token's hash lives in `token_hash`. The session id
+**rotates on login, on privilege change, and on every refresh** — a refresh
+token is spent when it is exchanged, its row marked `rotated`. Inactivity
+timeout default 30 minutes (server-side, not a cookie lifetime; the refresh
+flow may revive an idle session). Logout deletes the row — clearing a cookie
+is not logout.
 
 #### 3.2.7 `login_attempts`
 

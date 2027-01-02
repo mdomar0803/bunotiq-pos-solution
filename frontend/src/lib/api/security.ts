@@ -36,10 +36,14 @@ export type SecurityPolicy = {
   login_max_attempts: number;
   /** How long the lockout lasts. */
   login_lockout_minutes: number;
-  /** How long a session may sit unused before it is refused. */
+  /** How long a session may sit unused before access is refused until
+   * the session is refreshed. */
   session_idle_timeout_minutes: number;
-  /** How long a session may live in total, however much it is used. */
+  /** How long one token pair may live in total — the refresh token's
+   * lifetime, since every refresh replaces the pair. */
   session_absolute_timeout_minutes: number;
+  /** How long an access token lives before it must be refreshed. */
+  access_token_lifetime_minutes: number;
 };
 
 type Envelope<T> = { data: T };

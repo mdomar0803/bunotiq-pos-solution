@@ -1,12 +1,16 @@
 /**
  * Signing in, signing out, and who the caller is.
  *
- * The session is an **opaque server-side token** in an `HttpOnly`
- * cookie. It is never in JavaScript's reach: `document.cookie` cannot
- * see it, so a cross-site script cannot steal it. The CSRF token is
- * returned in the login / session body and held in memory by the API
- * client, because a cross-origin API's cookie is not readable from the
- * frontend's origin.
+ * The session is a **JWT token pair**: an access token that lives 15
+ * minutes and a refresh token that lives 7 days, both in `HttpOnly`
+ * cookies that `document.cookie` cannot see, so a cross-site script
+ * cannot steal either. When the access token expires, the API client
+ * exchanges the refresh cookie for a new pair at `/auth/refresh`
+ * without the operator noticing.
+ *
+ * The CSRF token is returned in the login / session body and held in
+ * memory by the API client, because a cross-origin API's cookie is not
+ * readable from the frontend's origin.
  *
  * A wrong password and an unknown identifier produce **byte-identical**
  * answers, so this client cannot be used to find out which accounts
@@ -33,9 +37,9 @@ export type SessionInfo = {
 /**
  * The login answer.
  *
- * The session token is **not** here — the server sets it as an
- * `HttpOnly` cookie. The CSRF token is, and the client keeps it in
- * memory for the `X-CSRF-Token` header.
+ * The token pair rides in `HttpOnly` cookies the browser stores on its
+ * own; the body's copy of it is for non-browser clients. What the
+ * frontend reads here is who signed in and the CSRF token.
  */
 export type LoginResult = SessionInfo;
 
@@ -63,7 +67,8 @@ export async function login(input: {
 /**
  * Sign out.
  *
- * The server invalidates the session row; clearing the cookie alone is
+ * The server deletes the session row — which is what kills the refresh
+ * token — and clears both auth cookies; clearing a cookie alone is
  * not a sign-out.
  */
 export async function logout(): Promise<void> {

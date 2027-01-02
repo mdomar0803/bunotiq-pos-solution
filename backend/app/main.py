@@ -210,6 +210,7 @@ def _register_error_handlers(application: FastAPI) -> None:
         return JSONResponse(
             status_code=exc.status_code,
             content=exc.to_response().model_dump(),
+            headers=exc.headers,
         )
 
     @application.exception_handler(RequestValidationError)

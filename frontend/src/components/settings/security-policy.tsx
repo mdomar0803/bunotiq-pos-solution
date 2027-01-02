@@ -92,6 +92,12 @@ export function SecurityPolicyView({ policy }: { policy: SecurityPolicy }) {
             minutes: policy.session_absolute_timeout_minutes,
           })}
         />
+        <Rule
+          title={t("settings.security.policy.accessTokenLifetime")}
+          value={t("settings.security.policy.minutes", {
+            minutes: policy.access_token_lifetime_minutes,
+          })}
+        />
       </dl>
 
       <p className="mt-4 text-[11.5px] leading-relaxed text-faint">
